@@ -1,0 +1,245 @@
+/**
+ * Prompt carbon-footprint estimator.
+ *
+ *   CO2e = E_compute(kWh) x PUE x CI_grid(g/kWh) + embodied
+ *
+ * Compute energy is modelled from first principles: a forward pass costs about
+ * 2 x N_active FLOPs per token, divided by the effective FLOPs-per-joule of the
+ * serving hardware. Prefill (input) is compute-bound and efficient; decode
+ * (output) is memory-bandwidth-bound and several times less efficient per token.
+ *
+ * This is an order-of-magnitude model, not a measurement. Ranges are wide on
+ * purpose: hardware, batching, utilization, PUE, and grid intensity all vary.
+ */
+
+import { resolveModelEnergy, type Confidence } from './models.ts';
+
+/**
+ * Effective prefill efficiency of an H100-class accelerator under real serving
+ * load, in FLOPs per joule. Peak dense BF16 is ~5e12 FLOPs/s at ~700 W, i.e.
+ * ~7e11 FLOPs/J at 100% utilization; real serving runs well below that.
+ */
+export const PREFILL_FLOPS_PER_JOULE = 2.5e11;
+
+/** Effective decode efficiency, memory-bandwidth-bound, in FLOPs per joule. */
+export const DECODE_FLOPS_PER_JOULE = 5.0e10;
+
+/** Fraction of a full prefill paid when a token is served from the prompt cache. */
+export const CACHE_READ_FACTOR = 0.1;
+
+/** Multiplier on prefill cost when writing a token into the prompt cache. */
+export const CACHE_WRITE_FACTOR = 1.25;
+
+/** Default data-center Power Usage Effectiveness. */
+export const DEFAULT_PUE = 1.2;
+export const PUE_LOW = 1.1;
+export const PUE_HIGH = 1.5;
+
+/** Energy uncertainty band applied to the central compute estimate. */
+export const ENERGY_LOW_FACTOR = 0.4;
+export const ENERGY_HIGH_FACTOR = 2.5;
+
+/** Rough embodied-hardware share, gCO2e per million tokens, for a shared H100-class fleet. */
+export const DEFAULT_EMBODIED_G_PER_MILLION_TOKENS = 3;
+
+const JOULES_PER_KWH = 3.6e6;
+
+export interface EstimateInput {
+  /** Model id used to resolve active parameters. */
+  model?: string;
+  /** Non-cached input (prefill) tokens. */
+  inputTokens?: number;
+  /** Generated (decode) tokens. */
+  outputTokens?: number;
+  /** Input tokens served from the prompt cache. */
+  cacheReadTokens?: number;
+  /** Input tokens written to the prompt cache. */
+  cacheWriteTokens?: number;
+  /** Measured accelerator energy in kWh. When set, bypasses the FLOPs model. */
+  measuredEnergyKwh?: number;
+  /** Data-center PUE. Defaults to {@link DEFAULT_PUE}. */
+  pue?: number;
+  /** Grid intensity override in gCO2e/kWh. */
+  gridIntensity?: number;
+  /** Lower bound of grid intensity, gCO2e/kWh. */
+  gridLow?: number;
+  /** Upper bound of grid intensity, gCO2e/kWh. */
+  gridHigh?: number;
+  /** Label for the grid region used, for reporting. */
+  region?: string;
+  /** Provenance of the grid intensity, for reporting. */
+  gridSource?: string;
+  /** Include the embodied-hardware term. Default false. */
+  includeEmbodied?: boolean;
+  /** Embodied share, gCO2e per million tokens. */
+  embodiedGramsPerMillionTokens?: number;
+}
+
+export interface EstimateBreakdown {
+  prefillTokens: number;
+  decodeTokens: number;
+  prefillJoules: number;
+  decodeJoules: number;
+}
+
+export interface EstimateResult {
+  model: string;
+  activeParamsB: number;
+  modelSource: string;
+  modelConfidence: Confidence;
+  /** Compute energy before PUE, in kWh. */
+  computeKwh: number;
+  /** Total facility energy after PUE, in kWh. */
+  facilityKwh: number;
+  pue: number;
+  gridIntensity: number;
+  region: string;
+  gridSource: string;
+  /** Central estimate, gCO2e. */
+  gramsCO2e: number;
+  lowGramsCO2e: number;
+  highGramsCO2e: number;
+  embodiedGramsCO2e: number;
+  breakdown: EstimateBreakdown;
+  notes: string[];
+}
+
+function nonNegative(value: number | undefined): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
+    ? value
+    : 0;
+}
+
+/** Estimate the carbon footprint of a single prompt/response exchange. */
+export function estimateCarbon(input: EstimateInput): EstimateResult {
+  const inputTokens = nonNegative(input.inputTokens);
+  const outputTokens = nonNegative(input.outputTokens);
+  const cacheReadTokens = nonNegative(input.cacheReadTokens);
+  const cacheWriteTokens = nonNegative(input.cacheWriteTokens);
+
+  const model = resolveModelEnergy(input.model ?? 'unknown');
+  const notes: string[] = [];
+
+  // Prefill work: full-cost input, discounted cache reads, premium cache writes.
+  const prefillTokens =
+    inputTokens +
+    cacheReadTokens * CACHE_READ_FACTOR +
+    cacheWriteTokens * CACHE_WRITE_FACTOR;
+  const flopsPerToken = 2 * model.activeParamsB * 1e9;
+  const prefillJoules =
+    prefillTokens * (flopsPerToken / PREFILL_FLOPS_PER_JOULE);
+  const decodeJoules = outputTokens * (flopsPerToken / DECODE_FLOPS_PER_JOULE);
+
+  let computeKwh: number;
+  if (
+    typeof input.measuredEnergyKwh === 'number' &&
+    Number.isFinite(input.measuredEnergyKwh) &&
+    input.measuredEnergyKwh >= 0
+  ) {
+    computeKwh = input.measuredEnergyKwh;
+    notes.push('Energy taken from measuredEnergyKwh; FLOPs model skipped.');
+  } else {
+    computeKwh = (prefillJoules + decodeJoules) / JOULES_PER_KWH;
+  }
+
+  const pue =
+    typeof input.pue === 'number' && input.pue > 0 ? input.pue : DEFAULT_PUE;
+  const facilityKwh = computeKwh * pue;
+
+  const gridIntensity = nonNegative(input.gridIntensity) || 0;
+  const gridLow = nonNegative(input.gridLow) || gridIntensity;
+  const gridHigh = nonNegative(input.gridHigh) || gridIntensity;
+
+  const gramsCO2e = facilityKwh * gridIntensity;
+
+  // Range: energy uncertainty x PUE band x grid band.
+  const pueLow = input.pue ? pue * 0.9 : PUE_LOW;
+  const pueHigh = input.pue ? pue * 1.15 : PUE_HIGH;
+  const lowGramsCO2e = computeKwh * ENERGY_LOW_FACTOR * pueLow * gridLow;
+  const highGramsCO2e = computeKwh * ENERGY_HIGH_FACTOR * pueHigh * gridHigh;
+
+  const totalTokens =
+    inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens;
+  const embodiedGramsCO2e = input.includeEmbodied
+    ? (totalTokens / 1e6) *
+      (input.embodiedGramsPerMillionTokens ??
+        DEFAULT_EMBODIED_G_PER_MILLION_TOKENS)
+    : 0;
+
+  if (model.confidence === 'estimated') {
+    notes.push(
+      `Active parameter count for "${model.id}" is estimated: ${model.source}.`,
+    );
+  }
+  if (gridIntensity <= 0) {
+    notes.push(
+      'No grid intensity supplied; CO2e is zero. Provide a region or gridIntensity.',
+    );
+  }
+  notes.push(
+    'Order-of-magnitude estimate; report as a range, not a precise figure.',
+  );
+
+  return {
+    model: model.id,
+    activeParamsB: model.activeParamsB,
+    modelSource: model.source,
+    modelConfidence: model.confidence,
+    computeKwh,
+    facilityKwh,
+    pue,
+    gridIntensity,
+    region: input.region ?? 'unknown',
+    gridSource: input.gridSource ?? 'unspecified',
+    gramsCO2e,
+    lowGramsCO2e,
+    highGramsCO2e,
+    embodiedGramsCO2e: embodiedGramsCO2e,
+    breakdown: {
+      prefillTokens,
+      decodeTokens: outputTokens,
+      prefillJoules,
+      decodeJoules,
+    },
+    notes,
+  };
+}
+
+/** Format a mass in grams using a sensible unit. */
+export function formatMass(grams: number): string {
+  const abs = Math.abs(grams);
+  if (abs >= 1000) return `${(grams / 1000).toFixed(2)} kg`;
+  if (abs >= 1) return `${grams.toFixed(3)} g`;
+  if (abs >= 0.001) return `${(grams * 1000).toFixed(2)} mg`;
+  if (abs === 0) return '0 g';
+  return `${(grams * 1e6).toFixed(2)} µg`;
+}
+
+/** Format energy in kWh using a sensible unit. */
+export function formatEnergy(kwh: number): string {
+  if (kwh >= 1) return `${kwh.toFixed(3)} kWh`;
+  if (kwh >= 0.001) return `${(kwh * 1000).toFixed(3)} Wh`;
+  if (kwh >= 1e-6) return `${(kwh * 1e6).toFixed(2)} mWh`;
+  return `${(kwh * 1e9).toFixed(2)} µWh`;
+}
+
+/** Human-readable multi-line summary of an estimate. */
+export function formatEstimate(result: EstimateResult): string {
+  const lines = [
+    `Estimated footprint: ${formatMass(result.gramsCO2e)} CO2e (range ${formatMass(result.lowGramsCO2e)} – ${formatMass(result.highGramsCO2e)})`,
+    `Model: ${result.model} (~${result.activeParamsB}B active, ${result.modelConfidence})`,
+    `Energy: ${formatEnergy(result.facilityKwh)} facility (${formatEnergy(result.computeKwh)} compute x PUE ${result.pue})`,
+    `Grid: ${result.gridIntensity} gCO2e/kWh (${result.region}) - ${result.gridSource}`,
+    `Tokens: ${Math.round(result.breakdown.prefillTokens)} prefill, ${result.breakdown.decodeTokens} decode`,
+    `Compute split: ${result.breakdown.prefillJoules.toFixed(2)} J prefill, ${result.breakdown.decodeJoules.toFixed(2)} J decode`,
+  ];
+  if (result.embodiedGramsCO2e > 0) {
+    lines.push(
+      `Embodied share: ${formatMass(result.embodiedGramsCO2e)} CO2e (excluded from total)`,
+    );
+  }
+  if (result.notes.length > 0) {
+    lines.push('', ...result.notes.map((note) => `- ${note}`));
+  }
+  return lines.join('\n');
+}

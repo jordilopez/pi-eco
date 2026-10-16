@@ -1,0 +1,121 @@
+/**
+ * Session-level carbon report: aggregate token usage, estimate each model's
+ * share, and total the footprint.
+ */
+
+import {
+  estimateCarbon,
+  formatEnergy,
+  formatMass,
+  type EstimateResult,
+} from './estimator.ts';
+import type { GridIntensity } from './grid.ts';
+import {
+  collectSessionUsage,
+  totalTokens,
+  type TokenTotals,
+} from './session.ts';
+
+export interface ModelSessionEstimate {
+  model: string;
+  tokens: TokenTotals;
+  estimate: EstimateResult;
+}
+
+export interface SessionEstimate {
+  perModel: ModelSessionEstimate[];
+  gramsCO2e: number;
+  lowGramsCO2e: number;
+  highGramsCO2e: number;
+  facilityKwh: number;
+  totals: TokenTotals;
+  grid: GridIntensity;
+  pue: number;
+  /** Number of usage-bearing messages counted. */
+  requests: number;
+}
+
+export interface SessionEstimateOptions {
+  pue?: number;
+  includeEmbodied?: boolean;
+}
+
+/** Estimate the footprint of all usage recorded in a session branch. */
+export function estimateSession(
+  entries: readonly unknown[],
+  grid: GridIntensity,
+  opts: SessionEstimateOptions = {},
+): SessionEstimate {
+  const usage = collectSessionUsage(entries);
+  const perModel: ModelSessionEstimate[] = [];
+
+  for (const [model, tokens] of Object.entries(usage.perModel)) {
+    const estimate = estimateCarbon({
+      model,
+      inputTokens: tokens.input,
+      outputTokens: tokens.output,
+      cacheReadTokens: tokens.cacheRead,
+      cacheWriteTokens: tokens.cacheWrite,
+      pue: opts.pue,
+      gridIntensity: grid.gramsPerKwh,
+      gridLow: grid.lowGramsPerKwh,
+      gridHigh: grid.highGramsPerKwh,
+      region: grid.region,
+      gridSource: grid.source,
+      includeEmbodied: opts.includeEmbodied,
+    });
+    perModel.push({ model, tokens, estimate });
+  }
+
+  perModel.sort((a, b) => b.estimate.gramsCO2e - a.estimate.gramsCO2e);
+
+  return {
+    perModel,
+    gramsCO2e: perModel.reduce(
+      (sum, entry) => sum + entry.estimate.gramsCO2e,
+      0,
+    ),
+    lowGramsCO2e: perModel.reduce(
+      (sum, entry) => sum + entry.estimate.lowGramsCO2e,
+      0,
+    ),
+    highGramsCO2e: perModel.reduce(
+      (sum, entry) => sum + entry.estimate.highGramsCO2e,
+      0,
+    ),
+    facilityKwh: perModel.reduce(
+      (sum, entry) => sum + entry.estimate.facilityKwh,
+      0,
+    ),
+    totals: usage.totals,
+    grid,
+    pue: opts.pue ?? 0,
+    requests: usage.totals.requests,
+  };
+}
+
+/** Human-readable session report. */
+export function formatSessionReport(estimate: SessionEstimate): string {
+  if (estimate.perModel.length === 0) {
+    return 'No token usage recorded in this session branch yet.';
+  }
+
+  const lines = [
+    `Session footprint: ${formatMass(estimate.gramsCO2e)} CO2e (range ${formatMass(estimate.lowGramsCO2e)} – ${formatMass(estimate.highGramsCO2e)})`,
+    `Energy: ${formatEnergy(estimate.facilityKwh)} facility | Grid: ${estimate.grid.gramsPerKwh} gCO2e/kWh (${estimate.grid.region})`,
+    `Usage: ${estimate.requests} responses, ${totalTokens(estimate.totals)} tokens`,
+    '',
+    'By model:',
+  ];
+  for (const entry of estimate.perModel) {
+    const tokens = totalTokens(entry.tokens);
+    lines.push(
+      `  ${entry.model}: ${formatMass(entry.estimate.gramsCO2e)} CO2e, ${tokens} tokens (${entry.tokens.input} in, ${entry.tokens.output} out, ${entry.tokens.cacheRead} cached)`,
+    );
+  }
+  lines.push(
+    '',
+    'Order-of-magnitude estimate; report as a range, not a precise figure.',
+  );
+  return lines.join('\n');
+}
