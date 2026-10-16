@@ -1,0 +1,30 @@
+{
+  "name": "pi-eco",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A Pi extension that calculates carbon print for current session",
+  "license": "MIT",
+  "author": "",
+  "scripts": {
+    "test": "node --test",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write \"*.{ts,js,json,md}\" \"src/**/*.ts\" \"test/**/*.ts\"",
+    "format:check": "prettier --check \"*.{ts,js,json,md}\" \"src/**/*.ts\" \"test/**/*.ts\""
+  },
+  "engines": {
+    "node": ">=22.6"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.2.0",
+    "@earendil-works/pi-tui": "1.2.0",
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^22.20.5",
+    "eslint": "^9.39.5",
+    "globals": "^15.15.0",
+    "prettier": "^3.9.10",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.71.2"
+  }
+}
