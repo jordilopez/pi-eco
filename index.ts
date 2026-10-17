@@ -7,7 +7,9 @@
  *  - `/carbon` command: print the current session report.
  *  - a footer status line with the running session estimate.
  *
- * All figures are order-of-magnitude estimates. See README.md for the model.
+ * The grid term is the datacenter's grid, resolved from an explicit region,
+ * config, or a provider hint. All figures are order-of-magnitude estimates.
+ * See README.md for the model.
  */
 
 import { Type } from 'typebox';
@@ -32,8 +34,16 @@ import {
   knownRegions,
   resolveGridIntensity,
   staticGridIntensity,
+  unknownLocationGrid,
+  widenGrid,
+  type GridIntensity,
 } from './src/grid.ts';
+import {
+  resolveDatacenterRegion,
+  type DatacenterRegion,
+} from './src/datacenter.ts';
 import { entriesAfterReset, RESET_MARKER } from './src/session.ts';
+import { describeImpact, describeImpactCompact } from './src/comparisons.ts';
 import {
   estimateSession,
   formatSessionReport,
@@ -41,6 +51,10 @@ import {
 } from './src/report.ts';
 
 const STATUS_KEY = 'pi-eco';
+
+/** Band expansion applied when the datacenter zone is only an estimate. */
+const PARTIAL_LOW_FACTOR = 0.6;
+const PARTIAL_HIGH_FACTOR = 1.6;
 
 const estimateOutputSchema = Type.Object({
   model: Type.String(),
@@ -74,130 +88,8 @@ function toStructured(result: EstimateResult) {
   };
 }
 
-const estimateTool = defineTool({
-  name: 'carbon_estimate',
-  label: 'Carbon Estimate',
-  description:
-    'Estimate the CO2e footprint of a prompt from its token counts. Uses a first-principles energy model (active parameters, prefill vs decode efficiency, PUE, grid intensity). Returns a central estimate plus a range. Use when the user asks for the carbon footprint, energy use, or emissions of a prompt or model call.',
-  promptSnippet: 'Estimate the CO2e footprint of a prompt from token counts',
-  promptGuidelines: [
-    'Use carbon_estimate when asked about the carbon footprint, emissions, or energy use of a prompt or model call.',
-    'Always report the result as an order-of-magnitude range, not a precise figure.',
-  ],
-  parameters: Type.Object({
-    model: Type.Optional(
-      Type.String({ description: 'Model id (defaults to the active model)' }),
-    ),
-    inputTokens: Type.Optional(
-      Type.Number({ description: 'Non-cached input (prefill) tokens' }),
-    ),
-    outputTokens: Type.Optional(
-      Type.Number({ description: 'Generated (decode) tokens' }),
-    ),
-    cacheReadTokens: Type.Optional(
-      Type.Number({ description: 'Input tokens served from the prompt cache' }),
-    ),
-    cacheWriteTokens: Type.Optional(
-      Type.Number({ description: 'Input tokens written to the prompt cache' }),
-    ),
-    region: Type.Optional(
-      Type.String({
-        description: `Grid region, e.g. FR, DE, US-CAL-CISO (default ${DEFAULT_REGION})`,
-      }),
-    ),
-    pue: Type.Optional(
-      Type.Number({ description: `Data-center PUE (default ${DEFAULT_PUE})` }),
-    ),
-    measuredEnergyKwh: Type.Optional(
-      Type.Number({
-        description:
-          'Measured accelerator energy in kWh; bypasses the FLOPs model',
-      }),
-    ),
-    includeEmbodied: Type.Optional(
-      Type.Boolean({
-        description: 'Include the embodied-hardware term (default false)',
-      }),
-    ),
-  }),
-  outputSchema: estimateOutputSchema,
-
-  async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-    const grid = await resolveGridIntensity(params.region);
-    const input: EstimateInput = {
-      model: params.model ?? ctx.model?.id,
-      inputTokens: params.inputTokens,
-      outputTokens: params.outputTokens,
-      cacheReadTokens: params.cacheReadTokens,
-      cacheWriteTokens: params.cacheWriteTokens,
-      measuredEnergyKwh: params.measuredEnergyKwh,
-      pue: params.pue,
-      includeEmbodied: params.includeEmbodied,
-      gridIntensity: grid.gramsPerKwh,
-      gridLow: grid.lowGramsPerKwh,
-      gridHigh: grid.highGramsPerKwh,
-      region: grid.region,
-      gridSource: grid.source,
-    };
-    const result = estimateCarbon(input);
-    return {
-      content: [{ type: 'text', text: formatEstimate(result) }],
-      details: result,
-      structuredContent: toStructured(result),
-    };
-  },
-
-  renderResult(result, _options, theme) {
-    const details = result.details as EstimateResult | undefined;
-    if (!details) {
-      const text = result.content[0];
-      return new Text(text?.type === 'text' ? text.text : '', 0, 0);
-    }
-    const lines = [
-      `${theme.fg('success', '🌱 ')}${theme.fg('toolTitle', theme.bold(formatMass(details.gramsCO2e)))}${theme.fg('muted', ' CO2e')} ${theme.fg('dim', `(range ${formatMass(details.lowGramsCO2e)} – ${formatMass(details.highGramsCO2e)})`)}`,
-      theme.fg(
-        'muted',
-        `${details.model} (~${details.activeParamsB}B active) · ${formatEnergy(details.facilityKwh)} · ${details.gridIntensity} gCO2e/kWh`,
-      ),
-    ];
-    return new Text(lines.join('\n'), 0, 0);
-  },
-});
-
-const sessionTool = defineTool({
-  name: 'carbon_session',
-  label: 'Carbon Session Report',
-  description:
-    'Estimate the total CO2e footprint of the current session branch from recorded token usage. Use when the user asks how much carbon or energy this conversation has used.',
-  promptSnippet: 'Estimate the total CO2e footprint of the current session',
-  parameters: Type.Object({
-    region: Type.Optional(
-      Type.String({
-        description: `Grid region, e.g. FR, DE, US-CAL-CISO (default ${DEFAULT_REGION})`,
-      }),
-    ),
-    pue: Type.Optional(
-      Type.Number({ description: `Data-center PUE (default ${DEFAULT_PUE})` }),
-    ),
-    includeEmbodied: Type.Optional(
-      Type.Boolean({
-        description: 'Include the embodied-hardware term (default false)',
-      }),
-    ),
-  }),
-
-  async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-    const grid = await resolveGridIntensity(params.region);
-    const report = estimateSession(sessionEntries(ctx), grid, {
-      pue: params.pue,
-      includeEmbodied: params.includeEmbodied,
-    });
-    return {
-      content: [{ type: 'text', text: formatSessionReport(report) }],
-      details: report,
-    };
-  },
-});
+const regionParam = (description: string) =>
+  Type.Optional(Type.String({ description }));
 
 function parsePue(value: string | undefined): number | undefined {
   if (!value) return undefined;
@@ -215,29 +107,230 @@ function sessionEntries(ctx: ExtensionContext): readonly unknown[] {
 
 /** Build the dimmed "🌱 …" footer text shown after each turn and after `/carbon reset`. */
 function carbonFooter(theme: Theme, gramsCO2e: number): string {
-  return theme.fg('dim', `🌱 ${formatMass(gramsCO2e)}`);
-}
-
-/** Compute the static session estimate for the footer status line. */
-function sessionStatus(ctx: ExtensionContext, region: string): SessionEstimate {
-  return estimateSession(sessionEntries(ctx), staticGridIntensity(region), {});
+  const impact = describeImpactCompact(gramsCO2e);
+  const comparison = impact ? ` ≈ ${impact}` : '';
+  return theme.fg('dim', `🌱 ${formatMass(gramsCO2e)}${comparison}`);
 }
 
 export default function (pi: ExtensionAPI) {
   pi.registerFlag('carbon-region', {
-    description: `Grid region for carbon estimates (default ${DEFAULT_REGION})`,
+    description: `Grid region where compute runs (default ${DEFAULT_REGION})`,
     type: 'string',
+  });
+  pi.registerFlag('carbon-datacenter-region', {
+    description:
+      'Explicit datacenter grid region; overrides provider detection',
+    type: 'string',
+  });
+
+  const configuredRegionIfSet = (): string | undefined => {
+    const datacenterFlag = pi.getFlag('carbon-datacenter-region');
+    const regionFlag = pi.getFlag('carbon-region');
+    const env =
+      typeof process !== 'undefined'
+        ? (process.env?.PI_ECO_DATACENTER_REGION ?? process.env?.PI_ECO_REGION)
+        : undefined;
+    if (typeof datacenterFlag === 'string' && datacenterFlag) {
+      return datacenterFlag;
+    }
+    if (typeof regionFlag === 'string' && regionFlag) return regionFlag;
+    return env || undefined;
+  };
+
+  const resolutionFor = (
+    ctx: ExtensionContext,
+    explicitRegion?: string,
+  ): DatacenterRegion =>
+    resolveDatacenterRegion({
+      provider: ctx.model?.provider,
+      explicitRegion,
+      configuredRegion: configuredRegionIfSet(),
+    });
+
+  const annotate = (
+    grid: GridIntensity,
+    resolution: DatacenterRegion,
+  ): GridIntensity => ({
+    ...grid,
+    source: `${grid.source}; ${resolution.note}`,
+  });
+
+  /** Apply partial widening and provenance annotation to a resolved grid. */
+  const applyResolution = (
+    base: GridIntensity,
+    resolution: DatacenterRegion,
+  ): GridIntensity => {
+    const grid =
+      resolution.widen === 'partial'
+        ? widenGrid(base, PARTIAL_LOW_FACTOR, PARTIAL_HIGH_FACTOR)
+        : base;
+    return annotate(grid, resolution);
+  };
+
+  /** Static grid for a resolved datacenter region (used by the footer). */
+  const staticGridFor = (resolution: DatacenterRegion): GridIntensity => {
+    if (resolution.widen === 'full') {
+      return annotate(unknownLocationGrid(), resolution);
+    }
+    return applyResolution(staticGridIntensity(resolution.region), resolution);
+  };
+
+  /** Live-preferred grid for a resolved datacenter region. */
+  const liveGridFor = async (
+    resolution: DatacenterRegion,
+  ): Promise<GridIntensity> => {
+    if (resolution.widen === 'full') {
+      return annotate(unknownLocationGrid(), resolution);
+    }
+    return applyResolution(
+      await resolveGridIntensity(resolution.region),
+      resolution,
+    );
+  };
+
+  const estimateTool = defineTool({
+    name: 'carbon_estimate',
+    label: 'Carbon Estimate',
+    description:
+      'Estimate the CO2e footprint of a prompt from its token counts. Uses a first-principles energy model (active parameters, prefill vs decode efficiency, PUE, grid intensity). The grid intensity is for the datacenter where the model runs, not the user. Returns a central estimate plus a range. Use when the user asks for the carbon footprint, energy use, or emissions of a prompt or model call.',
+    promptSnippet: 'Estimate the CO2e footprint of a prompt from token counts',
+    promptGuidelines: [
+      'Use carbon_estimate when asked about the carbon footprint, emissions, or energy use of a prompt or model call.',
+      'Always report the result as an order-of-magnitude range, not a precise figure.',
+      'Pass datacenterRegion only when you know where the model runs; otherwise the tool infers it and widens the range.',
+    ],
+    parameters: Type.Object({
+      model: Type.Optional(
+        Type.String({ description: 'Model id (defaults to the active model)' }),
+      ),
+      inputTokens: Type.Optional(
+        Type.Number({ description: 'Non-cached input (prefill) tokens' }),
+      ),
+      outputTokens: Type.Optional(
+        Type.Number({ description: 'Generated (decode) tokens' }),
+      ),
+      cacheReadTokens: Type.Optional(
+        Type.Number({
+          description: 'Input tokens served from the prompt cache',
+        }),
+      ),
+      cacheWriteTokens: Type.Optional(
+        Type.Number({
+          description: 'Input tokens written to the prompt cache',
+        }),
+      ),
+      datacenterRegion: regionParam(
+        `Grid region where the model runs, e.g. FR, DE, US-CAL-CISO (overrides provider detection; default ${DEFAULT_REGION})`,
+      ),
+      region: regionParam('Alias for datacenterRegion (deprecated).'),
+      pue: Type.Optional(
+        Type.Number({
+          description: `Data-center PUE (default ${DEFAULT_PUE})`,
+        }),
+      ),
+      measuredEnergyKwh: Type.Optional(
+        Type.Number({
+          description:
+            'Measured accelerator energy in kWh; bypasses the FLOPs model',
+        }),
+      ),
+      includeEmbodied: Type.Optional(
+        Type.Boolean({
+          description: 'Include the embodied-hardware term (default false)',
+        }),
+      ),
+    }),
+    outputSchema: estimateOutputSchema,
+
+    async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+      const resolution = resolutionFor(
+        ctx,
+        params.datacenterRegion ?? params.region,
+      );
+      const grid = await liveGridFor(resolution);
+      const input: EstimateInput = {
+        model: params.model ?? ctx.model?.id,
+        inputTokens: params.inputTokens,
+        outputTokens: params.outputTokens,
+        cacheReadTokens: params.cacheReadTokens,
+        cacheWriteTokens: params.cacheWriteTokens,
+        measuredEnergyKwh: params.measuredEnergyKwh,
+        pue: params.pue,
+        includeEmbodied: params.includeEmbodied,
+        gridIntensity: grid.gramsPerKwh,
+        gridLow: grid.lowGramsPerKwh,
+        gridHigh: grid.highGramsPerKwh,
+        region: grid.region,
+        gridSource: grid.source,
+      };
+      const result = estimateCarbon(input);
+      return {
+        content: [{ type: 'text', text: formatEstimate(result) }],
+        details: result,
+        structuredContent: toStructured(result),
+      };
+    },
+
+    renderResult(result, _options, theme) {
+      const details = result.details as EstimateResult | undefined;
+      if (!details) {
+        const text = result.content[0];
+        return new Text(text?.type === 'text' ? text.text : '', 0, 0);
+      }
+      const lines = [
+        `${theme.fg('success', '🌱 ')}${theme.fg('toolTitle', theme.bold(formatMass(details.gramsCO2e)))}${theme.fg('muted', ' CO2e')} ${theme.fg('dim', `(range ${formatMass(details.lowGramsCO2e)} – ${formatMass(details.highGramsCO2e)})`)}`,
+        theme.fg('muted', `≈ ${describeImpact(details.gramsCO2e)}`),
+        theme.fg(
+          'dim',
+          `${details.model} (~${details.activeParamsB}B active) · ${formatEnergy(details.facilityKwh)} · ${details.gridIntensity} gCO2e/kWh`,
+        ),
+      ];
+      return new Text(lines.join('\n'), 0, 0);
+    },
+  });
+
+  const sessionTool = defineTool({
+    name: 'carbon_session',
+    label: 'Carbon Session Report',
+    description:
+      'Estimate the total CO2e footprint of the current session branch from recorded token usage. The grid intensity is for the datacenter where the models run, not the user. Use when the user asks how much carbon or energy this conversation has used.',
+    promptSnippet: 'Estimate the total CO2e footprint of the current session',
+    parameters: Type.Object({
+      datacenterRegion: regionParam(
+        `Grid region where the models run, e.g. FR, DE, US-CAL-CISO (overrides provider detection; default ${DEFAULT_REGION})`,
+      ),
+      region: regionParam('Alias for datacenterRegion (deprecated).'),
+      pue: Type.Optional(
+        Type.Number({
+          description: `Data-center PUE (default ${DEFAULT_PUE})`,
+        }),
+      ),
+      includeEmbodied: Type.Optional(
+        Type.Boolean({
+          description: 'Include the embodied-hardware term (default false)',
+        }),
+      ),
+    }),
+
+    async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+      const resolution = resolutionFor(
+        ctx,
+        params.datacenterRegion ?? params.region,
+      );
+      const grid = await liveGridFor(resolution);
+      const report = estimateSession(sessionEntries(ctx), grid, {
+        pue: params.pue,
+        includeEmbodied: params.includeEmbodied,
+      });
+      return {
+        content: [{ type: 'text', text: formatSessionReport(report) }],
+        details: report,
+      };
+    },
   });
 
   pi.registerTool(estimateTool);
   pi.registerTool(sessionTool);
-
-  const configuredRegion = (): string => {
-    const flag = pi.getFlag('carbon-region');
-    const env =
-      typeof process !== 'undefined' ? process.env?.PI_ECO_REGION : undefined;
-    return (typeof flag === 'string' && flag) || env || DEFAULT_REGION;
-  };
 
   pi.registerCommand('carbon', {
     description: 'Show or reset the estimated CO2e footprint of this session',
@@ -255,22 +348,26 @@ export default function (pi: ExtensionAPI) {
 
       if (parts[0] === 'reset') {
         pi.appendEntry(RESET_MARKER, { at: Date.now() });
-        if (ctx.hasUI)
+        if (ctx.hasUI) {
           ctx.ui.setStatus(STATUS_KEY, carbonFooter(ctx.ui.theme, 0));
+        }
         ctx.ui.notify('pi-eco: session counter reset.', 'info');
         return;
       }
 
-      let region = configuredRegion();
+      let explicitRegion: string | undefined;
       let pue: number | undefined;
       for (const part of parts) {
         if (part.startsWith('--pue=')) {
           pue = parsePue(part.slice('--pue='.length));
+        } else if (part.startsWith('--datacenter-region=')) {
+          explicitRegion = part.slice('--datacenter-region='.length);
         } else if (!part.startsWith('--')) {
-          region = part;
+          explicitRegion = part;
         }
       }
-      const grid = await resolveGridIntensity(region);
+      const resolution = resolutionFor(ctx, explicitRegion);
+      const grid = await liveGridFor(resolution);
       const report = estimateSession(sessionEntries(ctx), grid, { pue });
       ctx.ui.notify(formatSessionReport(report), 'info');
     },
@@ -279,7 +376,12 @@ export default function (pi: ExtensionAPI) {
   pi.on('agent_end', async (_event, ctx) => {
     if (!ctx.hasUI) return;
     const theme = ctx.ui.theme;
-    const report = sessionStatus(ctx, configuredRegion());
+    const grid = staticGridFor(resolutionFor(ctx));
+    const report: SessionEstimate = estimateSession(
+      sessionEntries(ctx),
+      grid,
+      {},
+    );
     ctx.ui.setStatus(STATUS_KEY, carbonFooter(theme, report.gramsCO2e));
   });
 }

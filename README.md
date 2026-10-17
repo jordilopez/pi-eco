@@ -108,14 +108,42 @@ Closed frontier models are **guesses** and are labelled `estimated` in the outpu
 ### Grid intensity
 
 `src/grid.ts` ships a static table of annual-average grid intensity
-(gCO2e/kWh, Ember/IEA ~2023) for ~70 regions and Electricity Maps zones. If
-`ELECTRICITYMAPS_API_KEY` is set, the tools try the live
-[carbon-intensity API](https://portal.electricitymaps.com/) first and fall back
-to the table on any error.
+(gCO2e/kWh, Ember/IEA ~2023) for ~70 regions. Where live data is available,
+the tool prefers it for the current hour:
 
-Use **average** intensity for reporting ("this consumed X of the grid's mix");
-use **marginal** intensity for causal attribution ("this request added X"). The
-static table is average-only.
+| Live provider                                                                              | Region                                                                   | Key                         |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ | --------------------------- |
+| UK National Grid ESO ([`api.carbonintensity.org.uk`](https://api.carbonintensity.org.uk/)) | `GB`                                                                     | none                        |
+| EIA v2 ([`api.eia.gov`](https://api.eia.gov/))                                             | US balancing authorities (CISO, NYIS, ISNE, PJM, MISO, SOCO, ERCO, PACW) | `EIA_API_KEY` (free signup) |
+
+When no live source applies, the static table is used and the report is
+labelled accordingly. The EIA integration derives an average intensity from
+the current hour's generation-by-fuel mix using combustion emission factors
+(see `EIA_FUEL_EF_G_PER_KWH`).
+
+Use **average** intensity for reporting ("this consumed X of the grid mix");
+use **marginal** intensity for causal attribution ("this request added X") —
+not implemented here. WattTime is the standard provider for that.
+
+### Datacenter region
+
+The grid term is the grid the **model runs on**, not where you are. pi exposes
+a provider id but no datacenter location, so the region is resolved in order:
+
+1. an explicit `datacenterRegion` (tool arg, `--carbon-datacenter-region`, or
+   `PI_ECO_DATACENTER_REGION`);
+2. `--carbon-region` / `PI_ECO_REGION`, if you set one;
+3. a provider hint — local providers (`ollama`, `lmstudio`, …) use your
+   machine's grid; a few single-region providers (DeepSeek, MiniMax → `CN`;
+   Mistral → `FR`) use a labelled estimate;
+4. otherwise `WORLD` with a wide range.
+
+When the location is only an estimate or unknown, the range is widened and the
+grid line says so, e.g. `WORLD average; datacenter location unknown`. Unknown
+uses a `100–650 gCO2e/kWh` band (clean to coal-heavy grids); a provider estimate
+uses a moderate widen. Multi-region providers (`openai`, `anthropic`, `google`,
+`openrouter`, aggregators) are treated as unknown rather than guessed — a wrong
+specific zone is worse than an honest wide range.
 
 ### Embodied emissions
 
@@ -148,12 +176,13 @@ measurement. Always present them as approximate.
 
 ## Configuration
 
-| Env var                   | Effect                                                |
-| ------------------------- | ----------------------------------------------------- |
-| `PI_ECO_REGION`           | Default grid region (overridden by `--carbon-region`) |
-| `ELECTRICITYMAPS_API_KEY` | Enables live grid intensity lookups                   |
+| Env var                    | Effect                                                                 |
+| -------------------------- | ---------------------------------------------------------------------- |
+| `PI_ECO_REGION`            | Grid region where compute runs (also your machine grid for local)      |
+| `PI_ECO_DATACENTER_REGION` | Explicit datacenter grid region (overrides provider detection)         |
+| `EIA_API_KEY`              | Enables live grid intensity for US balancing authorities (free signup) |
 
-CLI flag: `--carbon-region <REGION>`.
+CLI flags: `--carbon-region <REGION>`, `--carbon-datacenter-region <REGION>`.
 
 ## Caveats
 
@@ -182,6 +211,9 @@ index.ts            extension entry (tools, command, status line)
 src/models.ts       model -> active-parameter registry
 src/grid.ts         grid intensity table + live API
 src/estimator.ts    the CO2e model
+src/comparisons.ts  everyday-activity anchors
+src/providers.ts    provider -> datacenter location hints
+src/datacenter.ts   datacenter region resolution
 src/session.ts      session usage aggregation
 src/report.ts       session-level report
 test/               unit tests for the pure modules

@@ -1,15 +1,17 @@
 /**
- * Grid carbon intensity lookup.
+ * Grid carbon-intensity lookup.
  *
- * Values are approximate annual *average* grid carbon intensity in gCO2e/kWh,
- * compiled from Ember / IEA / national TSO figures (~2023). They vary by hour
- * and by season; use the live Electricity Maps API for a real-time figure.
+ * Three sources, in priority order:
+ *   1. Live API — UK National Grid ESO (no key) or EIA US (free API key).
+ *   2. Static table — ~70 zones, Ember/IEA ~2023 annual averages.
+ *   3. WORLD fallback.
  *
- * Use average intensity for reporting ("this request consumed X of the grid's
- * mix"). Use marginal intensity for causal attribution ("this request added X").
+ * Use average intensity for reporting ("this consumed X of the grid mix").
+ * Marginal intensity — what your request actually added — is not shipped here.
+ * WattTime or equivalent needed for that.
  */
 
-export type GridMode = 'average' | 'marginal';
+export type GridMode = 'average';
 
 export interface GridIntensity {
   /** Normalized region key that was resolved. */
@@ -114,8 +116,12 @@ export const GRID_TABLE: Record<string, number> = {
   MA: 550,
 };
 
+/** Ratio of recent annual deviation we treat as a sensible ± uncertainty. */
+const UNKNOWN_REGION_LOW = 0.8;
+const UNKNOWN_REGION_HIGH = 1.3;
+
 function normalizeRegion(region: string): string {
-  return (region || DEFAULT_REGION).trim().toUpperCase();
+  return (region ?? '').trim().toUpperCase();
 }
 
 /** Resolve grid intensity from the static table. Synchronous, never throws. */
@@ -127,8 +133,8 @@ export function staticGridIntensity(region?: string): GridIntensity {
     return {
       region: key,
       gramsPerKwh: world,
-      lowGramsPerKwh: Math.round(world * 0.8),
-      highGramsPerKwh: Math.round(world * 1.3),
+      lowGramsPerKwh: Math.round(world * UNKNOWN_REGION_LOW),
+      highGramsPerKwh: Math.round(world * UNKNOWN_REGION_HIGH),
       source: `unknown region "${key}"; fell back to WORLD (Ember/IEA ~2023)`,
       mode: 'average',
       live: false,
@@ -137,55 +143,70 @@ export function staticGridIntensity(region?: string): GridIntensity {
   return {
     region: key,
     gramsPerKwh: value,
-    lowGramsPerKwh: Math.round(value * 0.8),
-    highGramsPerKwh: Math.round(value * 1.3),
+    lowGramsPerKwh: Math.round(value * UNKNOWN_REGION_LOW),
+    highGramsPerKwh: Math.round(value * UNKNOWN_REGION_HIGH),
     source: 'static table (Ember/IEA ~2023 annual average)',
     mode: 'average',
     live: false,
   };
 }
 
-/**
- * Fetch live grid intensity from Electricity Maps.
- * Requires ELECTRICITYMAPS_API_KEY. Returns null on any failure so callers can
- * fall back to the static table.
- */
-export async function fetchLiveGridIntensity(
-  region: string,
-  timeoutMs = 3000,
-): Promise<GridIntensity | null> {
-  const apiKey =
-    typeof process !== 'undefined'
-      ? process.env?.ELECTRICITYMAPS_API_KEY
-      : undefined;
-  if (!apiKey) return null;
+// ─── Unknown / estimated locations ─────────────────────────────────────────
 
-  const zone = normalizeRegion(region);
-  const url = `https://api.electricitymap.org/v3/carbon-intensity/latest?zone=${encodeURIComponent(zone)}`;
+/**
+ * Plausible span of grid intensities where large datacenters actually run,
+ * gCO2e/kWh. Used when the datacenter location is unknown, so the range spans
+ * clean grids (Nordic hydro) to dirty ones (coal-heavy) rather than pretending
+ * the WORLD average is precise.
+ */
+export const UNKNOWN_DATACENTER_LOW = 100;
+export const UNKNOWN_DATACENTER_HIGH = 650;
+
+/** A WORLD-based intensity with the full unknown-datacenter band. */
+export function unknownLocationGrid(): GridIntensity {
+  const central = GRID_TABLE.WORLD;
+  return {
+    region: 'WORLD',
+    gramsPerKwh: central,
+    lowGramsPerKwh: UNKNOWN_DATACENTER_LOW,
+    highGramsPerKwh: UNKNOWN_DATACENTER_HIGH,
+    source: 'WORLD average; datacenter location unknown',
+    mode: 'average',
+    live: false,
+  };
+}
+
+/**
+ * Expand a grid band outward, for cases where the zone is only an estimate.
+ * Low/high are multiplied by the given factors.
+ */
+export function widenGrid(
+  grid: GridIntensity,
+  lowFactor: number,
+  highFactor: number,
+): GridIntensity {
+  return {
+    ...grid,
+    lowGramsPerKwh: Math.max(0, Math.round(grid.lowGramsPerKwh * lowFactor)),
+    highGramsPerKwh: Math.round(grid.highGramsPerKwh * highFactor),
+  };
+}
+
+// ─── Live providers ────────────────────────────────────────────────────────
+
+const UK_LIVE_URL = 'https://api.carbonintensity.org.uk/intensity';
+
+/** Fetch JSON with a hard timeout; returns null on any failure (timeout, non-2xx, parse error). */
+async function fetchJsonWithTimeout(
+  url: string,
+  timeoutMs: number,
+): Promise<unknown | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(url, {
-      headers: { 'auth-token': apiKey },
-      signal: controller.signal,
-    });
+    const response = await fetch(url, { signal: controller.signal });
     if (!response.ok) return null;
-    const body = (await response.json()) as { carbonIntensity?: number };
-    if (
-      typeof body.carbonIntensity !== 'number' ||
-      !Number.isFinite(body.carbonIntensity)
-    )
-      return null;
-    const value = body.carbonIntensity;
-    return {
-      region: zone,
-      gramsPerKwh: value,
-      lowGramsPerKwh: Math.round(value * 0.85),
-      highGramsPerKwh: Math.round(value * 1.2),
-      source: 'Electricity Maps live API',
-      mode: 'average',
-      live: true,
-    };
+    return await response.json();
   } catch {
     return null;
   } finally {
@@ -193,17 +214,131 @@ export async function fetchLiveGridIntensity(
   }
 }
 
-/** Resolve grid intensity, preferring a live API value when a key is configured. */
+/** UK National Grid ESO live carbon intensity. No API key. */
+async function fetchGBLive(timeoutMs: number): Promise<GridIntensity | null> {
+  const body = (await fetchJsonWithTimeout(UK_LIVE_URL, timeoutMs)) as {
+    data?: Array<{ intensity?: { actual?: number; forecast?: number } }>;
+  } | null;
+  if (!body) return null;
+  const intensity = body.data?.[0]?.intensity;
+  const value = intensity?.actual ?? intensity?.forecast;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  const rounded = Math.round(value);
+  return {
+    region: 'GB',
+    gramsPerKwh: rounded,
+    lowGramsPerKwh: Math.round(rounded * 0.85),
+    highGramsPerKwh: Math.round(rounded * 1.2),
+    source: 'National Grid ESO (api.carbonintensity.org.uk)',
+    mode: 'average',
+    live: true,
+  };
+}
+
+/** Map our region keys to EIA v2 `respondent` codes (balancing authorities). */
+const EIA_RESPONDENT_BY_ZONE: Record<string, string> = {
+  'US-CAL-CISO': 'CISO',
+  'US-NY-NYIS': 'NYIS',
+  'US-NE-ISNE': 'ISNE',
+  'US-MIDA-PJM': 'PJM',
+  'US-MIDW-MISO': 'MISO',
+  'US-SE-SOCO': 'SOCO',
+  'US-TEX-ERCO': 'ERCO',
+  'US-NW-PACW': 'PACW',
+};
+
+/** Emission factors for EIA fuel-type-id codes, g CO2e / kWh (combustion). */
+const EIA_FUEL_EF_G_PER_KWH: Record<string, number> = {
+  COW: 950,
+  NG: 430,
+  NUC: 12,
+  WAT: 24,
+  WND: 11,
+  SUN: 48,
+  GEO: 38,
+  BIO: 230,
+  OIL: 700,
+  OTH: 500,
+};
+
+/**
+ * EIA live, hourly generation by fuel type for one balancing authority.
+ * Aggregates the latest hour's mix into a single intensity figure.
+ */
+async function fetchEIALive(
+  zone: string,
+  apiKey: string,
+  timeoutMs: number,
+): Promise<GridIntensity | null> {
+  const respondent = EIA_RESPONDENT_BY_ZONE[zone];
+  if (!respondent) return null;
+  const url =
+    `https://api.eia.gov/v2/electricity/rto/fuel-type-data/data/?frequency=hourly` +
+    `&data[0]=value&facets[respondent][]=${encodeURIComponent(respondent)}` +
+    `&sort[0][column]=period&sort[0][direction]=desc&length=100` +
+    `&api_key=${encodeURIComponent(apiKey)}`;
+  const body = (await fetchJsonWithTimeout(url, timeoutMs)) as {
+    response?: { data?: Array<Record<string, unknown>> };
+  } | null;
+  if (!body) return null;
+  const rows = body.response?.data ?? [];
+  if (rows.length === 0) return null;
+  const latestPeriod = String(rows[0]['period'] ?? '');
+  let totalGenMwh = 0;
+  let totalCo2eG = 0;
+  for (const row of rows) {
+    if (String(row['period'] ?? '') !== latestPeriod) continue;
+    const fuel = String(row['fueltypeid'] ?? '');
+    const value = Number(row['value']);
+    const ef = EIA_FUEL_EF_G_PER_KWH[fuel];
+    if (!Number.isFinite(value) || ef === undefined) continue;
+    totalGenMwh += value;
+    totalCo2eG += value * ef;
+  }
+  if (totalGenMwh <= 0 || totalCo2eG <= 0) return null;
+  const gramsPerKwh = Math.round(totalCo2eG / totalGenMwh);
+  return {
+    region: zone,
+    gramsPerKwh,
+    lowGramsPerKwh: Math.round(gramsPerKwh * 0.85),
+    highGramsPerKwh: Math.round(gramsPerKwh * 1.2),
+    source: `EIA live generation by fuel (respondent ${respondent}); composite EF`,
+    mode: 'average',
+    live: true,
+  };
+}
+
+/**
+ * Resolve a live value for the given region by dispatching to the right
+ * provider. Returns null when no live coverage (so callers fall back to the
+ * static table). Never throws.
+ */
+export async function fetchLiveGridIntensity(
+  region: string,
+  timeoutMs = 3000,
+): Promise<GridIntensity | null> {
+  const key = normalizeRegion(region);
+  if (key === 'GB' || key === 'UK') {
+    return fetchGBLive(timeoutMs);
+  }
+  const apiKey =
+    typeof process !== 'undefined' ? process.env?.EIA_API_KEY : undefined;
+  if (apiKey && EIA_RESPONDENT_BY_ZONE[key]) {
+    return fetchEIALive(key, apiKey, timeoutMs);
+  }
+  return null;
+}
+
+/** Resolve grid intensity, preferring a live value when one is available. */
 export async function resolveGridIntensity(
   region?: string,
   opts?: { live?: boolean },
 ): Promise<GridIntensity> {
-  const key = normalizeRegion(region ?? DEFAULT_REGION);
   if (opts?.live !== false) {
-    const live = await fetchLiveGridIntensity(key);
+    const live = await fetchLiveGridIntensity(region ?? DEFAULT_REGION);
     if (live) return live;
   }
-  return staticGridIntensity(key);
+  return staticGridIntensity(region ?? DEFAULT_REGION);
 }
 
 /** List known region keys, for argument completion. */
