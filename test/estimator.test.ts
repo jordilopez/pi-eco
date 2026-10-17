@@ -1,6 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { estimateCarbon, formatEnergy, formatMass } from '../src/estimator.ts';
+import {
+  estimateCarbon,
+  formatEnergy,
+  formatEstimate,
+  formatMass,
+} from '../src/estimator.ts';
 
 test('estimateCarbon returns a positive estimate with an ordered range', () => {
   const result = estimateCarbon({
@@ -98,4 +103,14 @@ test('formatEnergy picks sensible units', () => {
   assert.match(formatEnergy(1e-6), /mWh$/);
   assert.match(formatEnergy(0.01), /Wh$/);
   assert.match(formatEnergy(2), /kWh$/);
+});
+
+test('formatEstimate includes a relatable comparison', () => {
+  const result = estimateCarbon({
+    model: '70b',
+    inputTokens: 10_000,
+    outputTokens: 5_000,
+    gridIntensity: 400,
+  });
+  assert.match(formatEstimate(result), /About the same as: /);
 });

@@ -46,3 +46,8 @@ test('empty session yields a friendly message', () => {
   const report = estimateSession([], staticGridIntensity('FR'));
   assert.match(formatSessionReport(report), /No token usage/);
 });
+
+test('non-empty session report includes a relatable comparison', () => {
+  const report = estimateSession(entries, staticGridIntensity('FR'));
+  assert.match(formatSessionReport(report), /About the same as: /);
+});

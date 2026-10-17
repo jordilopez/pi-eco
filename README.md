@@ -124,6 +124,28 @@ separately from the total. It uses a rough default of `3 gCO2e` per million
 tokens, amortizing H100-class manufacturing over a shared fleet. Training
 amortization is omitted: at per-prompt scale it is noise.
 
+### Comparisons
+
+Alongside the grams, reports show the footprint as the closest everyday
+activity ("about the same as: 1 hour of streaming video"), and the footer shows
+a compact form ("≈ 1 h streaming"). Anchors live in `src/comparisons.ts`:
+
+| Anchor              | CO2e per unit |
+| ------------------- | ------------- |
+| Google search       | 0.2 g         |
+| Smartphone charge   | 6 g           |
+| Boiled kettle (1 L) | 45 g          |
+| Streaming video     | 50 g/hour     |
+| Petrol-car driving  | 170 g/km      |
+| Pizza baked         | 250 g         |
+| Load of laundry     | 500 g         |
+| Cheeseburger        | 3000 g        |
+
+The tool picks whichever anchor lands nearest to a quantity of 1, so the figure
+stays readable at any scale. These are order-of-magnitude anchors for intuition
+only — a session that "equals one smartphone charge" is an analogy, not a
+measurement. Always present them as approximate.
+
 ## Configuration
 
 | Env var                   | Effect                                                |

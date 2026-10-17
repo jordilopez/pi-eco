@@ -9,6 +9,7 @@ import {
   formatMass,
   type EstimateResult,
 } from './estimator.ts';
+import { describeImpact } from './comparisons.ts';
 import type { GridIntensity } from './grid.ts';
 import {
   collectSessionUsage,
@@ -102,6 +103,7 @@ export function formatSessionReport(estimate: SessionEstimate): string {
 
   const lines = [
     `Session footprint: ${formatMass(estimate.gramsCO2e)} CO2e (range ${formatMass(estimate.lowGramsCO2e)} – ${formatMass(estimate.highGramsCO2e)})`,
+    `About the same as: ${describeImpact(estimate.gramsCO2e)}`,
     `Energy: ${formatEnergy(estimate.facilityKwh)} facility | Grid: ${estimate.grid.gramsPerKwh} gCO2e/kWh (${estimate.grid.region})`,
     `Usage: ${estimate.requests} responses, ${totalTokens(estimate.totals)} tokens`,
     '',

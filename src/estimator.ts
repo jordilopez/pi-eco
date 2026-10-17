@@ -13,6 +13,7 @@
  */
 
 import { resolveModelEnergy, type Confidence } from './models.ts';
+import { describeImpact } from './comparisons.ts';
 
 /**
  * Effective prefill efficiency of an H100-class accelerator under real serving
@@ -227,6 +228,7 @@ export function formatEnergy(kwh: number): string {
 export function formatEstimate(result: EstimateResult): string {
   const lines = [
     `Estimated footprint: ${formatMass(result.gramsCO2e)} CO2e (range ${formatMass(result.lowGramsCO2e)} – ${formatMass(result.highGramsCO2e)})`,
+    `About the same as: ${describeImpact(result.gramsCO2e)}`,
     `Model: ${result.model} (~${result.activeParamsB}B active, ${result.modelConfidence})`,
     `Energy: ${formatEnergy(result.facilityKwh)} facility (${formatEnergy(result.computeKwh)} compute x PUE ${result.pue})`,
     `Grid: ${result.gridIntensity} gCO2e/kWh (${result.region}) - ${result.gridSource}`,

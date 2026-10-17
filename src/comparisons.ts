@@ -1,0 +1,198 @@
+/**
+ * Human-scale comparisons for a CO2e figure.
+ *
+ * Each comparison is an approximate anchor: the carbon footprint of one unit
+ * of an everyday activity. Values are order-of-magnitude figures compiled from
+ * published life-cycle estimates and a ~400 gCO2e/kWh grid. They exist to build
+ * intuition, not to be precise — always present them as "about", never as an
+ * exact equivalence. See README for the assumptions.
+ */
+
+export type ComparisonUnit = 'each' | 'hour' | 'km';
+
+export interface Comparison {
+  id: string;
+  /** Grams of CO2e for one unit of the activity. */
+  gramsPerUnit: number;
+  unit: ComparisonUnit;
+  /** Singular noun phrase, e.g. "smartphone charge". */
+  singular: string;
+  /** Plural noun phrase, e.g. "smartphone charges". */
+  plural: string;
+  /** Short label for compact output, e.g. "phone charges". */
+  short: string;
+  /** Short singular label for compact output, e.g. "phone charge". */
+  shortSingular: string;
+}
+
+/** Anchors sorted by footprint, smallest first. */
+export const COMPARISONS: readonly Comparison[] = [
+  {
+    id: 'search',
+    gramsPerUnit: 0.2,
+    unit: 'each',
+    singular: 'Google search',
+    plural: 'Google searches',
+    short: 'searches',
+    shortSingular: 'search',
+  },
+  {
+    id: 'phone',
+    gramsPerUnit: 6,
+    unit: 'each',
+    singular: 'smartphone charge',
+    plural: 'smartphone charges',
+    short: 'phone charges',
+    shortSingular: 'phone charge',
+  },
+  {
+    id: 'kettle',
+    gramsPerUnit: 45,
+    unit: 'each',
+    singular: 'boiled kettle',
+    plural: 'boiled kettles',
+    short: 'kettles',
+    shortSingular: 'kettle',
+  },
+  {
+    id: 'streaming',
+    gramsPerUnit: 50,
+    unit: 'hour',
+    singular: 'streaming video',
+    plural: 'streaming video',
+    short: 'streaming',
+    shortSingular: 'streaming',
+  },
+  {
+    id: 'car',
+    gramsPerUnit: 170,
+    unit: 'km',
+    singular: 'petrol-car driving',
+    plural: 'petrol-car driving',
+    short: 'petrol car',
+    shortSingular: 'petrol car',
+  },
+  {
+    id: 'pizza',
+    gramsPerUnit: 250,
+    unit: 'each',
+    singular: 'pizza baked',
+    plural: 'pizzas baked',
+    short: 'pizzas',
+    shortSingular: 'pizza',
+  },
+  {
+    id: 'laundry',
+    gramsPerUnit: 500,
+    unit: 'each',
+    singular: 'load of laundry',
+    plural: 'loads of laundry',
+    short: 'laundry loads',
+    shortSingular: 'laundry load',
+  },
+  {
+    id: 'burger',
+    gramsPerUnit: 3000,
+    unit: 'each',
+    singular: 'cheeseburger',
+    plural: 'cheeseburgers',
+    short: 'cheeseburgers',
+    shortSingular: 'cheeseburger',
+  },
+];
+
+interface Match {
+  comparison: Comparison;
+  quantity: number;
+}
+
+/**
+ * Pick the anchor whose quantity is closest to 1 on a log scale, so the
+ * rendered figure lands in a human-readable range (roughly 0.1–10).
+ */
+function closestComparison(gramsCO2e: number): Match {
+  let best = COMPARISONS[0];
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const comparison of COMPARISONS) {
+    const quantity = gramsCO2e / comparison.gramsPerUnit;
+    const distance = Math.abs(Math.log10(Math.max(quantity, 1e-9)));
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = comparison;
+    }
+  }
+  return { comparison: best, quantity: gramsCO2e / best.gramsPerUnit };
+}
+
+/** Count as a string, or null when the quantity is below one. */
+function formatCount(quantity: number): string | null {
+  if (quantity < 1) return null;
+  if (quantity >= 10) return String(Math.round(quantity));
+  const rounded = Math.round(quantity * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+function formatDuration(hours: number): string {
+  const seconds = hours * 3600;
+  if (seconds < 90) return `${Math.max(1, Math.round(seconds))} seconds`;
+  if (seconds < 3600) return `${Math.round(seconds / 60)} minutes`;
+  const rounded = Math.round(hours * 10) / 10;
+  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} ${rounded === 1 ? 'hour' : 'hours'}`;
+}
+
+function formatDurationShort(hours: number): string {
+  const seconds = hours * 3600;
+  if (seconds < 90) return `${Math.max(1, Math.round(seconds))} s`;
+  if (seconds < 3600) return `${Math.round(seconds / 60)} min`;
+  const rounded = Math.round(hours * 10) / 10;
+  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} h`;
+}
+
+function formatDistance(km: number): string {
+  if (km < 1) return `${Math.round(km * 1000)} m`;
+  const rounded = Math.round(km * 10) / 10;
+  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} km`;
+}
+
+/**
+ * Describe a footprint as the closest everyday activity, e.g.
+ * "1 hour of streaming video" or "less than one smartphone charge".
+ * Returns "no measurable footprint" for zero or invalid input.
+ */
+export function describeImpact(gramsCO2e: number): string {
+  if (!Number.isFinite(gramsCO2e) || gramsCO2e <= 0) {
+    return 'no measurable footprint';
+  }
+  const { comparison, quantity } = closestComparison(gramsCO2e);
+  switch (comparison.unit) {
+    case 'hour':
+      return `${formatDuration(quantity)} of ${comparison.singular}`;
+    case 'km':
+      return `${formatDistance(quantity)} of ${comparison.singular}`;
+    case 'each': {
+      const count = formatCount(quantity);
+      if (count === null) return `less than one ${comparison.singular}`;
+      return `${count} ${count === '1' ? comparison.singular : comparison.plural}`;
+    }
+  }
+}
+
+/**
+ * Compact version for the footer, e.g. "1 h streaming" or "<1 phone charge".
+ * Returns an empty string for zero or invalid input.
+ */
+export function describeImpactCompact(gramsCO2e: number): string {
+  if (!Number.isFinite(gramsCO2e) || gramsCO2e <= 0) return '';
+  const { comparison, quantity } = closestComparison(gramsCO2e);
+  if (comparison.unit === 'hour') {
+    return `${formatDurationShort(quantity)} ${comparison.short}`;
+  }
+  if (comparison.unit === 'km') {
+    return `${formatDistance(quantity)} ${comparison.short}`;
+  }
+  const singular = comparison.shortSingular;
+  const count = formatCount(quantity);
+  return count === null
+    ? `<1 ${singular}`
+    : `${count} ${count === '1' ? singular : comparison.short}`;
+}
