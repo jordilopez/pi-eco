@@ -194,6 +194,14 @@ CLI flags: `--carbon-region <REGION>`, `--carbon-datacenter-region <REGION>`.
 - Claims of "X mg CO2e" imply false precision. Report the range or the order of
   magnitude.
 
+## Architecture
+
+- `index.ts` — extension entry; the only file that imports the pi runtime.
+- `src/*.ts` — pure math and helpers; no pi imports (see [ADR-0005](docs/DECISIONS.md/0005-pure-modules-decoupled-from-pi.md)).
+- `test/*.test.ts` — colocated unit tests under `node --test`.
+
+Significant design decisions live in [docs/DECISIONS.md/](docs/DECISIONS.md/). Read the relevant ADR before changing a public surface or the formula.
+
 ## Development
 
 ```bash
@@ -216,6 +224,7 @@ src/providers.ts    provider -> datacenter location hints
 src/datacenter.ts   datacenter region resolution
 src/session.ts      session usage aggregation
 src/report.ts       session-level report
+docs/DECISIONS.md/  architecture decision records
 test/               unit tests for the pure modules
 ```
 
