@@ -27,6 +27,7 @@
  */
 
 import { GRID_WATER_LOW_FACTOR, GRID_WATER_HIGH_FACTOR } from './grid.ts';
+import { nonNegative } from './numbers.ts';
 
 export type WaterConfidence = 'published' | 'estimated';
 
@@ -87,12 +88,6 @@ export const WUE_LOW_L_PER_KWH = 0.3;
 
 /** Upper bound for on-site WUE, traditional chilled-water in warm regions. */
 export const WUE_HIGH_L_PER_KWH = 2.0;
-
-function nonNegative(value: number | undefined): number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0
-    ? value
-    : 0;
-}
 
 /**
  * Estimate the water footprint of an energy expenditure.

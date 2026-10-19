@@ -19,6 +19,7 @@ import {
   GRID_WATER_LOW_FACTOR,
   GRID_WATER_HIGH_FACTOR,
 } from './grid.ts';
+import { nonNegative } from './numbers.ts';
 import { estimateWater, formatVolume, type WaterResult } from './water.ts';
 
 /**
@@ -159,12 +160,6 @@ export interface EstimateResult {
   water: WaterResult;
   breakdown: EstimateBreakdown;
   notes: string[];
-}
-
-function nonNegative(value: number | undefined): number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0
-    ? value
-    : 0;
 }
 
 /** Estimate the carbon footprint of a single prompt/response exchange. */
