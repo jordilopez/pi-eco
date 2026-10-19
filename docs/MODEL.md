@@ -138,14 +138,11 @@ Then:
 | $\eta_{prefill}$ | $2.5\times10^{11}$ | ≈ 18 % | real serving load, batching overhead |
 | $\eta_{decode}$ | $5.0\times10^{10}$ | ≈ 3.5 % | memory-bound; bandwidth is the ceiling |
 
-> ⚠️ **Known defect in the source comment.** The comment above
-> `PREFILL_FLOPS_PER_JOULE` in `src/estimator.ts` reads *"Peak dense BF16 is
-> ~5e12 FLOPs/s at ~700 W, i.e. ~7e11 FLOPs/J"*. That arithmetic does not hold:
-> $5\times10^{12}/700 \approx 7\times10^{9}$, not $7\times10^{11}$. The correct
-> H100 figure is $\approx 9.9\times10^{14}$ FLOPs/s dense BF16, giving
-> $\approx 1.4\times10^{12}$ FLOPs/J. The *constant* ($2.5\times10^{11}$) is
-> defensible; the *comment's* worked example is off by two orders of magnitude
-> and should be corrected.
+The runtime derivation lives in the comment above `PREFILL_FLOPS_PER_JOULE`
+in `src/estimator.ts`: H100 SXM5 dense BF16 is $\approx 9.9\times10^{14}$
+FLOPs/s at 700 W, so $\approx 1.4\times10^{12}$ FLOPs/J at peak, and
+$2.5\times10^{11}$ corresponds to roughly 18 % of that under real serving
+load.
 
 **Provenance tier:** constants are **judgment** (MFU assumptions), anchored on
 **derived** hardware specs. The MFU values are not measured for any specific

@@ -19,8 +19,10 @@ import { estimateWater, formatVolume, type WaterResult } from './water.ts';
 
 /**
  * Effective prefill efficiency of an H100-class accelerator under real serving
- * load, in FLOPs per joule. Peak dense BF16 is ~5e12 FLOPs/s at ~700 W, i.e.
- * ~7e11 FLOPs/J at 100% utilization; real serving runs well below that.
+ * load, in FLOPs per joule. H100 SXM5 dense BF16 is ~9.9e14 FLOPs/s at the
+ * 700 W envelope, i.e. ~1.4e12 FLOPs/J at 100% utilization. Real serving
+ * achieves roughly 18% of peak (batching overhead, kernel gaps,
+ * KV-cache bookkeeping), so the effective figure rounds to ~2.5e11.
  */
 export const PREFILL_FLOPS_PER_JOULE = 2.5e11;
 
