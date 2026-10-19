@@ -184,6 +184,27 @@ export default function (pi: ExtensionAPI) {
     return annotate(grid, resolution);
   };
 
+  /** Water-grid counterpart of {@link annotate}. */
+  const annotateWater = (
+    grid: GridWaterIntensity,
+    resolution: DatacenterRegion,
+  ): GridWaterIntensity => ({
+    ...grid,
+    source: `${grid.source}; ${resolution.note}`,
+  });
+
+  /** Water-grid counterpart of {@link applyResolution}. */
+  const applyWaterResolution = (
+    base: GridWaterIntensity,
+    resolution: DatacenterRegion,
+  ): GridWaterIntensity => {
+    const grid =
+      resolution.widen === 'partial'
+        ? widenGridWater(base, PARTIAL_LOW_FACTOR, PARTIAL_HIGH_FACTOR)
+        : base;
+    return annotateWater(grid, resolution);
+  };
+
   /** Static grid for a resolved datacenter region (used by the footer). */
   const staticGridFor = (resolution: DatacenterRegion): GridIntensity => {
     if (resolution.widen === 'full') {
@@ -208,20 +229,12 @@ export default function (pi: ExtensionAPI) {
   /** Static-only water grid for a resolved datacenter region. */
   const waterGridFor = (resolution: DatacenterRegion): GridWaterIntensity => {
     if (resolution.widen === 'full') {
-      return {
-        ...unknownLocationGridWater(),
-        source: `${unknownLocationGridWater().source}; ${resolution.note}`,
-      };
+      return annotateWater(unknownLocationGridWater(), resolution);
     }
-    const base = staticGridWaterIntensity(resolution.region);
-    const widened =
-      resolution.widen === 'partial'
-        ? widenGridWater(base, PARTIAL_LOW_FACTOR, PARTIAL_HIGH_FACTOR)
-        : base;
-    return {
-      ...widened,
-      source: `${widened.source}; ${resolution.note}`,
-    };
+    return applyWaterResolution(
+      staticGridWaterIntensity(resolution.region),
+      resolution,
+    );
   };
 
   const estimateTool = defineTool({
