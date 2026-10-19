@@ -60,6 +60,7 @@ export const CACHE_WRITE_FACTOR = 1.25;
 
 /** Default data-center Power Usage Effectiveness. */
 export const DEFAULT_PUE = 1.2;
+/** Fleet-spread band: best-in-class hyperscaler to older / less efficient stock. */
 export const PUE_LOW = 1.1;
 export const PUE_HIGH = 1.5;
 
@@ -89,6 +90,10 @@ export const DEFAULT_EMBODIED_G_PER_MILLION_TOKENS = 3;
 
 const JOULES_PER_KWH = 3.6e6;
 
+/**
+ * Input to the carbon estimate. Every field is optional; the water sub-fields
+ * fall back to the static grid-water table for `region` when omitted.
+ */
 export interface EstimateInput {
   /** Model id used to resolve active parameters. */
   model?: string;
@@ -128,13 +133,19 @@ export interface EstimateInput {
   embodiedGramsPerMillionTokens?: number;
 }
 
+/** Intermediate prefill/decode work split, in tokens and joules. */
 export interface EstimateBreakdown {
+  /** Effective prefill token count after cache-read/write weighting. */
   prefillTokens: number;
+  /** Generated (decode) token count, unweighted. */
   decodeTokens: number;
+  /** Energy attributable to prefill, before PUE. */
   prefillJoules: number;
+  /** Energy attributable to decode, before PUE. */
   decodeJoules: number;
 }
 
+/** Full result of one prompt-level carbon + water estimate. */
 export interface EstimateResult {
   model: string;
   activeParamsB: number;
@@ -233,8 +244,9 @@ export function estimateCarbon(input: EstimateInput): EstimateResult {
   );
 
   // Water footprint. If the caller did not supply a grid water intensity,
-  // fall back to the static table for the same region. If region is also
-  // missing, the off-site term stays zero and water.ts emits a warning note.
+  // fall back to the static table for the same region. A missing region
+  // falls back further to the WORLD average, so the off-site term is never
+  // zero on this path.
   const resolvedWaterGrid =
     typeof input.gridWaterIntensity === 'number' &&
     Number.isFinite(input.gridWaterIntensity) &&

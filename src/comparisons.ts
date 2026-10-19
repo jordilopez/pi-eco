@@ -8,8 +8,10 @@
  * exact equivalence. See README for the assumptions.
  */
 
+/** Unit a carbon anchor is expressed per: one item, an hour, or a kilometre. */
 export type ComparisonUnit = 'each' | 'hour' | 'km';
 
+/** One everyday-activity anchor for a CO2e figure. */
 export interface Comparison {
   id: string;
   /** Grams of CO2e for one unit of the activity. */

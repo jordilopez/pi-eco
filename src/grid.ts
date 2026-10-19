@@ -11,8 +11,12 @@
  * WattTime or equivalent needed for that.
  */
 
+/** Only average intensity is modelled; marginal attribution is out of scope. */
 export type GridMode = 'average';
 
+/**
+ * Resolved grid carbon intensity for one region, always with a range.
+ */
 export interface GridIntensity {
   /** Normalized region key that was resolved. */
   region: string;
@@ -30,6 +34,7 @@ export interface GridIntensity {
   live: boolean;
 }
 
+/** Region key used when no region resolves, and the fallback table entry. */
 export const DEFAULT_REGION = 'WORLD';
 
 /**
@@ -355,6 +360,7 @@ export function knownRegions(): string[] {
 // World Bank ESMAP figures. Order-of-magnitude; +/-50% per region is
 // realistic because season and cooling technology swing the figure.
 
+/** Resolved grid consumed-water intensity for one region, always with a range. */
 export interface GridWaterIntensity {
   /** Normalized region key that was resolved. */
   region: string;

@@ -129,6 +129,10 @@ function carbonFooter(theme: Theme, gramsCO2e: number): string {
   return theme.fg('dim', `🌱 ${formatMass(gramsCO2e)}${comparison}`);
 }
 
+/**
+ * Registers the carbon/water tools, the /carbon command, and the footer
+ * status line. See the module header for the full surface contract.
+ */
 export default function (pi: ExtensionAPI) {
   pi.registerFlag('carbon-region', {
     description: `Grid region where compute runs (default ${DEFAULT_REGION})`,

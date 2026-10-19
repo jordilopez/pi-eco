@@ -18,12 +18,14 @@ import {
   type TokenTotals,
 } from './session.ts';
 
+/** One model's share of a session's usage and its individual estimate. */
 export interface ModelSessionEstimate {
   model: string;
   tokens: TokenTotals;
   estimate: EstimateResult;
 }
 
+/** Aggregated carbon + water footprint over one session branch. */
 export interface SessionEstimate {
   perModel: ModelSessionEstimate[];
   gramsCO2e: number;
@@ -40,8 +42,11 @@ export interface SessionEstimate {
   requests: number;
 }
 
+/** Overrides applied to every per-model estimate in the session. */
 export interface SessionEstimateOptions {
+  /** Data-center PUE; omit for the shipped default. */
   pue?: number;
+  /** Include the embodied-hardware term; default false. */
   includeEmbodied?: boolean;
 }
 

@@ -29,8 +29,13 @@
 import { GRID_WATER_LOW_FACTOR, GRID_WATER_HIGH_FACTOR } from './grid.ts';
 import { nonNegative } from './numbers.ts';
 
+/** Whether the underlying figure is published or an engineering estimate. */
 export type WaterConfidence = 'published' | 'estimated';
 
+/**
+ * Input to the water estimate. Every field except {@link WaterInput.facilityKwh}
+ * is optional; omitted bounds fall back to the shipped defaults.
+ */
 export interface WaterInput {
   /**
    * Total facility energy the water consumer sees. Required (zero or
@@ -55,6 +60,11 @@ export interface WaterInput {
   gridWaterSource?: string;
 }
 
+/**
+ * Consumed-water result for one estimate, always reported as a range.
+ * `confidence` is currently always `'estimated'`: the on-site WUE default is
+ * an industry estimate, not a published per-datacenter figure.
+ */
 export interface WaterResult {
   /** Central estimate, litres of water consumed. */
   liters: number;
@@ -70,7 +80,7 @@ export interface WaterResult {
   region: string;
   /** Provenance string for the grid water term. */
   gridWaterSource: string;
-  /** Confidence, the on-site WUE default is an industry estimate, so 'estimated'. */
+  /** Whether the figure is published or estimated; always 'estimated' today. */
   confidence: WaterConfidence;
   notes: string[];
 }
