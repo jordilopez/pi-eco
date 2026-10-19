@@ -44,6 +44,6 @@ npm run format:check
 - Grid region is the **datacenter's** grid, not the user's — resolve via `src/datacenter.ts` only; multi-region providers get the wide `WORLD` band, not a guess ([ADR-0003](docs/DECISIONS.md/0003-static-grid-table.md), [ADR-0007](docs/DECISIONS.md/0007-free-grid-providers-datacenter-region.md)).
 - Reports carry a **range** (central + low/high), never a single number.
 - New pure modules go under `src/` with a colocated `test/*.test.ts` covering the happy path and one failure shape.
-- Math constants live at the top of `src/estimator.ts` with rationale comments; never inline them.
+- Math constants live at the top of `src/estimator.ts` with rationale comments; never inline them. When a constant, formula, or data table changes, update [docs/MODEL.md](docs/MODEL.md) in the same commit.
 - New model entries in `src/models.ts` declare `confidence: 'published' | 'estimated'`.
 - Update README.md, AGENTS.md, and any relevant ADR in the same commit as a visible-surface change.

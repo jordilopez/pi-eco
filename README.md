@@ -256,6 +256,8 @@ CLI flags: `--carbon-region <REGION>`, `--carbon-datacenter-region <REGION>`.
 
 Significant design decisions live in [docs/DECISIONS.md/](docs/DECISIONS.md/). Read the relevant ADR before changing a public surface or the formula.
 
+Every formula, constant, and its provenance (physics / derived / literature / judgment / guess) is documented in **[docs/MODEL.md](docs/MODEL.md)** — the single reference for the scientific basis, including the error budget and known limitations.
+
 ## Development
 
 ```bash
