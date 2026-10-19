@@ -452,30 +452,38 @@ at per-prompt scale it is below the noise floor.
 The reported range is the product of three independent bands:
 
 $$
-\mathrm{CO_2e_{low}} = E_{comp} \times 0.4 \times \mathrm{PUE}_{low} \times CI_{low}
+\mathrm{CO_2e_{low}} = E_{comp} \times 0.3 \times \mathrm{PUE}_{low} \times CI_{low}
 $$
 
 $$
-\mathrm{CO_2e_{high}} = E_{comp} \times 2.5 \times \mathrm{PUE}_{high} \times CI_{high}
+\mathrm{CO_2e_{high}} = E_{comp} \times 5.0 \times \mathrm{PUE}_{high} \times CI_{high}
 $$
 
 | Band | Low | High | Source |
 | ---- | --- | ---- | ------ |
-| Energy (`ENERGY_LOW/HIGH_FACTOR`) | 0.4× | 2.5× | hardware + MFU + batching uncertainty |
+| Energy (`ENERGY_LOW/HIGH_FACTOR`) | 0.3× | 5.0× | hardware + MFU + batch size + quant + context; see §5 |
 | PUE | 1.1 | 1.5 | fleet spread (or ±10/15 % around an explicit value) |
 | Grid carbon | region band | region band | 0.8×/1.3× known; 100–650 unknown |
 | Grid water | 0.5× | 1.5× | per-region uncertainty |
 | WUE | 0.3 | 2.0 | cooling-technology spread |
 
-The combined central-to-bound ratio is roughly **6×** on energy alone, **~1.4×**
-on PUE, and up to **6.5×** on grid for an unknown location — i.e. a worst-case
-printed band of about **two orders of magnitude**.
+The combined central-to-bound ratio on energy alone is roughly **17×**;
+with PUE ≈ 1.4× and a known region's grid ≈ 1.6×, the printed range for a
+known-region known-model call spans **~38×**. Multiplied by the unknown-
+location grid band (≈ 6.5×) it can reach **~250×**. That worst case reflects
+"we do not know what hardware, what batch, what model, what grid zone" — not
+a claim that any specific call is at the worst corner. For a specific
+curated-model call on a known region, the printed range is closer to the
+~38× figure.
 
-> ⚠️ **The band does not include model-size uncertainty.** For a closed frontier
-> model whose active parameter count is a heuristic guess (§12), the real
-> uncertainty is larger than the printed range. The `modelConfidence` field says
-> `estimated` in that case; **the range is a lower bound on the true
-> uncertainty, not a confidence interval.**
+> ⚠️ **The band is calibrated for the typical-95% envelope**, not the worst
+> corner. Worst-corner scenarios (single-stream decode + FP32 weights + very
+> long context, or modern H200 + 4-bit + heavy batching) can sit outside it.
+> The band is also a **lower bound on the true uncertainty for
+> `estimated`-confidence models**: the heuristic-tagged active-parameter
+> count is the additional source not folded in here. See §12 and §14.
+> The `modelConfidence` field says `estimated` in that case; **the range is
+> a lower bound on the true uncertainty, not a confidence interval.**
 
 ### Water range
 
@@ -565,10 +573,10 @@ stays in a readable range at any magnitude.
 | Scenario | Realistic accuracy | Why |
 | -------- | ------------------ | --- |
 | Relative comparison, same grid, same confidence class | **±30 %** | most terms cancel |
-| Absolute, curated open-weight model, explicit region | **±50–100 %** | hardware/MFU + grid annual-vs-hourly |
-| Absolute, closed model (`estimated`) | **±3–5×** | parameter count is a guess |
+| Absolute, curated open-weight model, explicit region | **±2–5× on each side** | armed-energy band plus grid annual-vs-hourly; the central is plausibly ±30 %, but the printed range covers the wider systematic envelope |
+| Absolute, closed model (`estimated`) | **±3–10× on each side** | parameter-count guess added to the energy band |
 | Absolute, multi-region provider, no region set | **unknowable from the client** | 100–650 gCO2e/kWh band |
-| Water, any case | **±3–5×** | WUE guess × grid-water band |
+| Water, any case | **±3–10× on each side** | WUE guess + grid-water band + inherited energy asymmetry |
 
 **Use it for:** comparing models on the same prompt; comparing regions;
 building intuition about scale; spotting that a long cached session is cheaper
@@ -620,7 +628,7 @@ the difference between 1 mg and 10 mg matters.
 | `CACHE_READ_FACTOR` | 0.1 | `estimator.ts` | judgment |
 | `CACHE_WRITE_FACTOR` | 1.25 | `estimator.ts` | judgment |
 | `DEFAULT_PUE` / `PUE_LOW` / `PUE_HIGH` | 1.2 / 1.1 / 1.5 | `estimator.ts` | literature range |
-| `ENERGY_LOW_FACTOR` / `ENERGY_HIGH_FACTOR` | 0.4 / 2.5 | `estimator.ts` | judgment |
+| `ENERGY_LOW_FACTOR` / `ENERGY_HIGH_FACTOR` | 0.3 / 5.0 | `estimator.ts` | judgment (typical-95% envelope) |
 | `DEFAULT_EMBODIED_G_PER_MILLION_TOKENS` | 3 | `estimator.ts` | placeholder |
 | `JOULES_PER_KWH` | 3.6e6 | `estimator.ts` | physics |
 | `WUE_DEFAULT_L_PER_KWH` | 1.0 | `water.ts` | judgment |

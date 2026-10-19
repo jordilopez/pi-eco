@@ -26,7 +26,7 @@ The data-quality story for (1) is also weak: per-request energy numbers are not 
   - Cache read: `CACHE_READ_FACTOR = 0.1` (≈ 10% of prefill cost)
   - Cache write: `CACHE_WRITE_FACTOR = 1.25` (≈ 25% over prefill cost)
 - Data-center overhead: `PUE` default `1.2`, range `1.1`–`1.5`.
-- Energy uncertainty band: `ENERGY_LOW_FACTOR = 0.4`, `ENERGY_HIGH_FACTOR = 2.5` (one order of magnitude overall).
+- Energy uncertainty band: `ENERGY_LOW_FACTOR = 0.3`, `ENERGY_HIGH_FACTOR = 5.0` (typical-95% envelope, ~17x on energy alone — see docs/MODEL.md §5 and §11 for the per-component derivation).
 - **Always report a range** (central + low/high). A single-number CO2e figure is wrong by definition here.
 - Math lives in `src/estimator.ts`. Pure, no I/O.
 - Embodied emissions are opt-in (`includeEmbodied: true`) and reported separately (default `3 gCO2e` per million tokens for a shared H100-class fleet; training amortization omitted as noise at per-prompt scale).

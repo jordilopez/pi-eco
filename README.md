@@ -80,14 +80,14 @@ E_prefill     = prefill_tokens × FLOPs/token / PREFILL_FLOPS_PER_JOULE
 E_decode      = output_tokens  × FLOPs/token / DECODE_FLOPS_PER_JOULE
 ```
 
-| Constant                  | Value         | Notes                                  |
-| ------------------------- | ------------- | -------------------------------------- |
-| `PREFILL_FLOPS_PER_JOULE` | `2.5e11`      | H100-class, real serving load          |
-| `DECODE_FLOPS_PER_JOULE`  | `5.0e10`      | decode is memory-bandwidth-bound       |
-| `CACHE_READ_FACTOR`       | `0.1`         | cached input is ~10% of a full prefill |
-| `CACHE_WRITE_FACTOR`      | `1.25`        | writing to cache costs a little more   |
-| `DEFAULT_PUE`             | `1.2`         | range `1.1`–`1.5`                      |
-| `ENERGY_LOW/HIGH_FACTOR`  | `0.4` / `2.5` | hardware/utilization uncertainty       |
+| Constant                  | Value         | Notes                                            |
+| ------------------------- | ------------- | ------------------------------------------------ |
+| `PREFILL_FLOPS_PER_JOULE` | `2.5e11`      | H100-class, real serving load, ~18% of peak      |
+| `DECODE_FLOPS_PER_JOULE`  | `5.0e10`      | memory-bandwidth-bound, ~effective batch=10      |
+| `CACHE_READ_FACTOR`       | `0.1`         | cached input is ~10% of a full prefill           |
+| `CACHE_WRITE_FACTOR`      | `1.25`        | writing to cache costs a little more             |
+| `DEFAULT_PUE`             | `1.2`         | range `1.1`–`1.5`                                |
+| `ENERGY_LOW/HIGH_FACTOR`  | `0.3` / `5.0` | typical-95% envelope; see docs/MODEL.md §5 & §11 |
 
 The reported range combines the energy band, the PUE band, and the grid band.
 

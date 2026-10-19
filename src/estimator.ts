@@ -58,9 +58,26 @@ export const DEFAULT_PUE = 1.2;
 export const PUE_LOW = 1.1;
 export const PUE_HIGH = 1.5;
 
-/** Energy uncertainty band applied to the central compute estimate. */
-export const ENERGY_LOW_FACTOR = 0.4;
-export const ENERGY_HIGH_FACTOR = 2.5;
+/**
+ * Energy uncertainty band applied to the central compute estimate. The band
+ * is intentionally asymmetric and broad enough to cover the full
+ * physically-defensible envelope, not just hardware-class spread.
+ *
+ * The low end (0.3) covers modern accelerators + heavy batching + 4-bit
+ * quantization + short context: ~3x below central decode (effective batch
+ * ~30 instead of 10), prefilled on H200/B200-class hardware.
+ *
+ * The high end (5.0) covers the worst-corner cases for chat traffic:
+ * single-stream decode (effective batch ~1), FP32 weights, long KV cache.
+ * For decode-heavy workloads the high side dominates; see docs/MODEL.md
+ * section 5 and 11 for the per-component derivation.
+ *
+ * The combined central-to-bound ratio on energy is roughly 17x. The reported
+ * range is a lower bound on the true uncertainty for `estimated`-confidence
+ * models (heuristic-tagged active parameter count is the additional source).
+ */
+export const ENERGY_LOW_FACTOR = 0.3;
+export const ENERGY_HIGH_FACTOR = 5.0;
 
 /** Rough embodied-hardware share, gCO2e per million tokens, for a shared H100-class fleet. */
 export const DEFAULT_EMBODIED_G_PER_MILLION_TOKENS = 3;
