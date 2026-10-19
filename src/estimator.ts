@@ -26,7 +26,25 @@ import { estimateWater, formatVolume, type WaterResult } from './water.ts';
  */
 export const PREFILL_FLOPS_PER_JOULE = 2.5e11;
 
-/** Effective decode efficiency, memory-bandwidth-bound, in FLOPs per joule. */
+/**
+ * Effective decode efficiency, memory-bandwidth-bound, in FLOPs per joule.
+ *
+ * Decode emits one token at a time, so the whole weight matrix must stream
+ * from HBM for every token: it is bandwidth-bound, not MFU-bound, and the
+ * tensor cores idle. Per token a dense model reads ~2N bytes (BF16 weights)
+ * and does 2N FLOPs, i.e. an arithmetic intensity of ~1 FLOP/byte. The
+ * single-stream ceiling is therefore BW / TDP, which on an H100 SXM5
+ * (3.35 TB/s HBM3, 700 W) is ~4.8e9 FLOPs/J.
+ *
+ * The effective figure is ~10x that because real serving batches concurrent
+ * sequences: batching B requests amortizes the weight read across the batch
+ * (FLOPs become 2NB while bytes stay 2N), giving B x BW / TDP. So 5.0e10
+ * corresponds to an effective decode batch of ~10 at full TDP. This is a
+ * throughput figure, not a single-stream one, and is the least-supported
+ * constant here: it moves with batch size (linear), context length (KV-cache
+ * bytes), quantization (fewer bytes/token), and the below-TDP power draw of
+ * the memory-bound phase. Treat as +/-3x.
+ */
 export const DECODE_FLOPS_PER_JOULE = 5.0e10;
 
 /** Fraction of a full prefill paid when a token is served from the prompt cache. */

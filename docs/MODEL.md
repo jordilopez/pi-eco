@@ -120,33 +120,67 @@ data. Empirically decode achieves a several-times lower effective FLOPs/J. This
 split is the single most important structural choice in the energy model
 (ADR-0002), because for chat-style traffic decode dominates total energy.
 
-### Derivation of the efficiency constants
+### Derivation of the prefill constant (compute-bound)
 
-These are **derived from hardware specifications**, then discounted by an
-assumed model-flop-utilization (MFU):
+Prefill is limited by tensor-core throughput, so the ceiling is peak FLOPs
+over TDP, discounted by an assumed model-flop-utilization (MFU):
 
 | Quantity | H100 SXM5 value | Source |
 | -------- | --------------- | ------ |
 | Dense BF16 tensor throughput | $\approx 9.9 \times 10^{14}$ FLOPs/s | NVIDIA H100 datasheet (989 TFLOPS dense) |
 | TDP | 700 W | NVIDIA H100 datasheet |
 | **Peak efficiency** | $\approx 1.4 \times 10^{12}$ FLOPs/J | $9.9\times10^{14} / 700$ |
+| $\eta_{prefill}$ | $2.5\times10^{11}$ | $\approx 18\,\%$ of peak |
 
-Then:
+### Derivation of the decode constant (memory-bound)
 
-| Constant | Value | Implied MFU | Interpretation |
-| -------- | ----- | ----------- | -------------- |
-| $\eta_{prefill}$ | $2.5\times10^{11}$ | ≈ 18 % | real serving load, batching overhead |
-| $\eta_{decode}$ | $5.0\times10^{10}$ | ≈ 3.5 % | memory-bound; bandwidth is the ceiling |
+Decode is **not** MFU-limited — the tensor cores idle — so the prefill
+reasoning does not apply. The right ceiling is bandwidth, and it is worth
+showing the arithmetic because the shipped value is ~10× the naive one.
 
-The runtime derivation lives in the comment above `PREFILL_FLOPS_PER_JOULE`
-in `src/estimator.ts`: H100 SXM5 dense BF16 is $\approx 9.9\times10^{14}$
-FLOPs/s at 700 W, so $\approx 1.4\times10^{12}$ FLOPs/J at peak, and
-$2.5\times10^{11}$ corresponds to roughly 18 % of that under real serving
-load.
+Per decoded token, a dense model of $N$ parameters must stream the whole
+weight matrix from HBM (weights are read once and used once):
 
-**Provenance tier:** constants are **judgment** (MFU assumptions), anchored on
-**derived** hardware specs. The MFU values are not measured for any specific
-deployment and are not cited to a paper.
+| Quantity | Expression | H100 SXM5 |
+| -------- | ---------- | --------- |
+| Bytes read per token | $2N$ (BF16) | — |
+| FLOPs per token | $2N$ | — |
+| **Arithmetic intensity** | $2N / 2N = 1$ | 1 FLOP/byte |
+| HBM3 bandwidth | $\mathrm{BW}$ | 3.35 TB/s |
+| Single-stream ceiling | $\mathrm{BW}/\mathrm{TDP}$ | $3.35\times10^{12}/700 \approx 4.8\times10^{9}$ FLOPs/J |
+
+That ceiling is ~50× below the shipped decode constant. The gap is **batched
+decode**. Serving runs concurrent sequences, and batching $B$ requests
+amortises the weight read across the batch: FLOPs become $2NB$ while bytes
+stay $2N$, so arithmetic intensity rises to $B$ FLOPs/byte and
+
+$$
+\eta_{decode} \approx \frac{B \times \mathrm{BW}}{\mathrm{TDP}}
+$$
+
+Setting $\eta_{decode} = 5.0\times10^{10}$ therefore corresponds to an
+effective decode batch of $B \approx 10$ at full TDP:
+
+$$
+B = \frac{5.0\times10^{10} \times 700}{3.35\times10^{12}} \approx 10.4
+$$
+
+**This is a throughput figure, not a single-stream one.** It is the
+least-supported constant in the model, because it moves with:
+
+- **batch size** — linear in $B$; a batch of 1 would be ~10× lower;
+- **context length** — KV-cache reads add bytes without adding FLOPs,
+  pushing the effective arithmetic intensity down as context grows;
+- **quantisation** — 8-bit or 4-bit weights halve/quarter the bytes per
+  token, raising the ceiling by the same factor;
+- **power draw** — the memory-bound phase runs well below the 700 W TDP, so
+  the real efficiency is higher than this formula suggests.
+
+Treat it as **±3×**.
+
+**Provenance tier:** both constants are **judgment** values anchored on
+**derived** hardware specs. The prefill MFU and the decode effective batch are
+not measured for any specific deployment and are not cited to a paper.
 
 **Cross-model scaling.** The constants assume H100-class hardware. Rough
 sensitivity for the same workload:
@@ -159,8 +193,10 @@ sensitivity for the same workload:
 | B200 / Blackwell | ≈ 2× H100 (class) | ≈ 2× |
 
 A single pair of constants therefore carries a **±2× band** purely from
-hardware choice. This is folded into the energy band (§9), not modelled
-per-accelerator.
+hardware choice, and the decode constant carries a further **±3×** from batch
+size and context length (§5). Both are folded into the energy band (§11), not
+modelled per-accelerator. The decode term is the larger contributor and the
+weakest link in the chain.
 
 ---
 
