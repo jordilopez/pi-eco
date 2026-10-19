@@ -169,46 +169,73 @@ export interface WaterComparison {
   singular: string;
   /** Plural noun phrase. */
   plural: string;
-  /** Short label for compact output. */
+  /** Short plural label for compact output, e.g. "glasses". */
   short: string;
+  /** Short singular label for compact output, e.g. "glass". */
+  shortSingular: string;
 }
 
-/** Anchors sorted by footprint, smallest first. */
+/**
+ * Anchors sorted by footprint, smallest first. The small end matters: a
+ * single prompt lands in the microlitre range, so anchors coarser than a
+ * teaspoon would render every figure as "less than one".
+ */
 export const WATER_COMPARISONS: readonly WaterComparison[] = [
+  {
+    id: 'drop',
+    litersPerUnit: 0.00005,
+    singular: 'drop of water',
+    plural: 'drops of water',
+    short: 'drops',
+    shortSingular: 'drop',
+  },
+  {
+    id: 'teaspoon',
+    litersPerUnit: 0.005,
+    singular: 'teaspoon',
+    plural: 'teaspoons',
+    short: 'teaspoons',
+    shortSingular: 'teaspoon',
+  },
   {
     id: 'glass',
     litersPerUnit: 0.25,
     singular: 'glass of water',
     plural: 'glasses of water',
-    short: 'glass',
+    short: 'glasses',
+    shortSingular: 'glass',
   },
   {
     id: 'flush',
     litersPerUnit: 6,
     singular: 'toilet flush',
     plural: 'toilet flushes',
-    short: 'flush',
+    short: 'flushes',
+    shortSingular: 'flush',
   },
   {
     id: 'dishwasher',
     litersPerUnit: 12,
     singular: 'dishwasher cycle',
     plural: 'dishwasher cycles',
-    short: 'dishwasher',
+    short: 'dishwashers',
+    shortSingular: 'dishwasher',
   },
   {
     id: 'shower',
     litersPerUnit: 50,
     singular: 'short shower',
     plural: 'short showers',
-    short: 'shower',
+    short: 'showers',
+    shortSingular: 'shower',
   },
   {
     id: 'bath',
     litersPerUnit: 150,
     singular: 'bath',
     plural: 'baths',
-    short: 'bath',
+    short: 'baths',
+    shortSingular: 'bath',
   },
 ];
 
@@ -249,10 +276,11 @@ export function describeWaterImpact(liters: number): string {
 export function describeWaterImpactCompact(liters: number): string {
   const match = closestWaterComparison(liters);
   if (!match) return '';
+  const singular = match.comparison.shortSingular;
   const count = formatWaterCount(match.quantity);
   return count === null
-    ? `<1 ${match.comparison.short}`
-    : `${count} ${match.comparison.short}`;
+    ? `<1 ${singular}`
+    : `${count} ${count === '1' ? singular : match.comparison.short}`;
 }
 
 /**

@@ -47,13 +47,10 @@ import {
   type DatacenterRegion,
 } from './src/datacenter.ts';
 import { entriesAfterReset, RESET_MARKER } from './src/session.ts';
-import {
-  describeImpact,
-  describeImpactCompact,
-  describeWaterImpact,
-} from './src/comparisons.ts';
+import { describeImpact, describeWaterImpact } from './src/comparisons.ts';
 import {
   estimateSession,
+  formatFooterSummary,
   formatSessionReport,
   type SessionEstimate,
 } from './src/report.ts';
@@ -122,11 +119,16 @@ function sessionEntries(ctx: ExtensionContext): readonly unknown[] {
   return entriesAfterReset(ctx.sessionManager.getBranch());
 }
 
-/** Build the dimmed "🌱 …" footer text shown after each turn and after `/carbon reset`. */
-function carbonFooter(theme: Theme, gramsCO2e: number): string {
-  const impact = describeImpactCompact(gramsCO2e);
-  const comparison = impact ? ` ≈ ${impact}` : '';
-  return theme.fg('dim', `🌱 ${formatMass(gramsCO2e)}${comparison}`);
+/**
+ * Build the dimmed footer text shown after each turn and after `/carbon reset`.
+ * Shows carbon and, once the session has any, water.
+ */
+function footprintFooter(
+  theme: Theme,
+  gramsCO2e: number,
+  waterLiters: number,
+): string {
+  return theme.fg('dim', formatFooterSummary(gramsCO2e, waterLiters));
 }
 
 /**
@@ -411,7 +413,7 @@ export default function (pi: ExtensionAPI) {
       if (parts[0] === 'reset') {
         pi.appendEntry(RESET_MARKER, { at: Date.now() });
         if (ctx.hasUI) {
-          ctx.ui.setStatus(STATUS_KEY, carbonFooter(ctx.ui.theme, 0));
+          ctx.ui.setStatus(STATUS_KEY, footprintFooter(ctx.ui.theme, 0, 0));
         }
         ctx.ui.notify('pi-eco: session counter reset.', 'info');
         return;
@@ -444,6 +446,9 @@ export default function (pi: ExtensionAPI) {
       grid,
       {},
     );
-    ctx.ui.setStatus(STATUS_KEY, carbonFooter(theme, report.gramsCO2e));
+    ctx.ui.setStatus(
+      STATUS_KEY,
+      footprintFooter(theme, report.gramsCO2e, report.waterLiters),
+    );
   });
 }

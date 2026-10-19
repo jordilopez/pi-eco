@@ -5,13 +5,13 @@ carbon **and water** footprint of prompts and sessions.
 
 It exposes two tools, a command, and a footer status line:
 
-| Surface                      | What it does                                             |
-| ---------------------------- | -------------------------------------------------------- |
-| `carbon_estimate` tool       | Estimate CO2e for an explicit token count                |
-| `carbon_session` tool        | Estimate CO2e for the current session branch             |
-| `/carbon [region] [--pue=N]` | Print the session report in the UI                       |
-| `/carbon reset`              | Reset the running session counter to zero                |
-| footer status                | Running session estimate (`🌱 53.89 mg`) after each turn |
+| Surface                      | What it does                                                                |
+| ---------------------------- | --------------------------------------------------------------------------- |
+| `carbon_estimate` tool       | Estimate CO2e for an explicit token count                                   |
+| `carbon_session` tool        | Estimate CO2e for the current session branch                                |
+| `/carbon [region] [--pue=N]` | Print the session report in the UI                                          |
+| `/carbon reset`              | Reset the running session counter to zero                                   |
+| footer status                | Running session carbon + water (`🌱 30.18 mg · 💧 1.26 mL`) after each turn |
 
 Every figure is an **order-of-magnitude estimate with a range**, not a
 measurement. See [Model](#model) and [Caveats](#caveats).
@@ -201,13 +201,19 @@ evaporative cooling.
 
 ### Water anchors
 
-| Anchor           | L / unit |
-| ---------------- | -------- |
-| Glass of water   | 0.25 L   |
-| Toilet flush     | 6 L      |
-| Dishwasher cycle | 12 L     |
-| Short shower     | 50 L     |
-| Bath             | 150 L    |
+| Anchor           | L / unit  |
+| ---------------- | --------- |
+| Drop of water    | 0.00005 L |
+| Teaspoon         | 0.005 L   |
+| Glass of water   | 0.25 L    |
+| Toilet flush     | 6 L       |
+| Dishwasher cycle | 12 L      |
+| Short shower     | 50 L      |
+| Bath             | 150 L     |
+
+The drop and teaspoon anchors exist because a single prompt lands in the
+microlitre-to-millilitre range; without them every figure would render as
+"less than one glass".
 
 Same `closestComparison` log-scale selection as the CO2e anchors.
 

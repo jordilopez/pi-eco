@@ -64,7 +64,7 @@ Mirrors `staticGridFor`'s widen logic. Returns `unknownLocationGridWater()` (ban
 
 - `EstimateResult.water: WaterResult` — always populated. `formatEstimate` adds a `Water:` line with `formatVolume(L)` (µL / mL / L / m³).
 - `SessionEstimate` adds `waterLiters`, `lowWaterLiters`, `highWaterLiters`. `formatSessionReport` adds a `Water:` line plus per-model water totals.
-- `carbon_estimate` tool output schema adds `waterLiters`, `lowWaterLiters`, `highWaterLiters`. Tool card render shows a `💧` line beneath the CO2e line; the footer remains CO2e-only so we do not have to design a layout for both at once.
+- `carbon_estimate` tool output schema adds `waterLiters`, `lowWaterLiters`, `highWaterLiters`. Tool card render shows a `💧` line beneath the CO2e line. The footer status line shows both: `🌱 30.18 mg ≈ <1 search · 💧 1.26 mL ≈ <1 teaspoon`, via the pure `formatFooterSummary` in `src/report.ts`. *(Revised after this ADR landed: the original decision kept the footer CO2e-only. Recorded here rather than in a new ADR because it changes a single layout line within the same unreleased feature, not the estimation approach.)*
 - `/carbon` command prints the same session report.
 
 ### Comparisons: `WATER_COMPARISONS` in `src/comparisons.ts`
@@ -73,11 +73,17 @@ A small table analogous to the CO2e anchors:
 
 | Anchor           | L per unit | Source                                |
 | ---------------- | ---------- | ------------------------------------- |
+| Drop of water    | 0.00005 L  | ~20 drops per mL                      |
+| Teaspoon         | 0.005 L    | 5 mL metric teaspoon                  |
 | Glass of water   | 0.25 L     | Single-serving cup                     |
 | Toilet flush     | 6 L        | Typical US/EU 6 L/volume              |
 | Dishwasher cycle | 12 L       | Volume per typical cycle              |
 | Short shower     | 50 L       | 5 min, low-flow head                  |
 | Bath             | 150 L      | Standard bathtub fill                 |
+
+The drop and teaspoon anchors are load-bearing: a single prompt consumes
+tens to hundreds of microlitres, so without them every compact comparison
+would render as "less than one glass".
 
 `describeWaterImpact(L)` selects the closest anchor on a log scale, same algorithm as `describeImpact`.
 

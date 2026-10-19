@@ -557,6 +557,8 @@ do not affect the reported grams; they only pick a familiar reference.
 
 | Anchor | L / unit |
 | ------ | -------- |
+| Drop of water | 0.00005 |
+| Teaspoon | 0.005 |
 | Glass of water | 0.25 |
 | Toilet flush | 6 |
 | Dishwasher cycle | 12 |

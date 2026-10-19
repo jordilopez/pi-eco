@@ -9,7 +9,12 @@ import {
   formatMass,
   type EstimateResult,
 } from './estimator.ts';
-import { describeImpact, describeWaterImpact } from './comparisons.ts';
+import {
+  describeImpact,
+  describeImpactCompact,
+  describeWaterImpact,
+  describeWaterImpactCompact,
+} from './comparisons.ts';
 import { formatVolume } from './water.ts';
 import type { GridIntensity } from './grid.ts';
 import {
@@ -142,4 +147,23 @@ export function formatSessionReport(estimate: SessionEstimate): string {
     'Order-of-magnitude estimate; report as a range, not a precise figure.',
   );
   return lines.join('\n');
+}
+
+/**
+ * Compact one-line summary for the footer status, e.g.
+ * `🌱 53.89 mg ≈ 1 h streaming · 💧 1.26 mL ≈ 1 glass`.
+ *
+ * The water half is omitted when there is no water to report (zero or
+ * non-finite litres), so a carbon-only session still renders as before.
+ */
+export function formatFooterSummary(
+  gramsCO2e: number,
+  waterLiters: number,
+): string {
+  const carbonImpact = describeImpactCompact(gramsCO2e);
+  const carbon = `🌱 ${formatMass(gramsCO2e)}${carbonImpact ? ` ≈ ${carbonImpact}` : ''}`;
+  if (!Number.isFinite(waterLiters) || waterLiters <= 0) return carbon;
+  const waterImpact = describeWaterImpactCompact(waterLiters);
+  const water = `💧 ${formatVolume(waterLiters)}${waterImpact ? ` ≈ ${waterImpact}` : ''}`;
+  return `${carbon} · ${water}`;
 }

@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { estimateSession, formatSessionReport } from '../src/report.ts';
+import {
+  estimateSession,
+  formatFooterSummary,
+  formatSessionReport,
+} from '../src/report.ts';
 import { staticGridIntensity } from '../src/grid.ts';
 
 const entries = [
@@ -64,4 +68,20 @@ test('non-empty session report includes aggregated water', () => {
     0,
   );
   assert.ok(Math.abs(sum - report.waterLiters) < 1e-12);
+});
+
+test('formatFooterSummary shows carbon and water', () => {
+  const summary = formatFooterSummary(6, 0.00126);
+  assert.match(summary, /^🌱 6\.000 g/);
+  assert.match(summary, /💧 1\.26 mL/);
+  assert.match(summary, /·/);
+});
+
+test('formatFooterSummary omits the water half when there is none', () => {
+  assert.equal(formatFooterSummary(6, 0), '🌱 6.000 g ≈ 1 phone charge');
+  assert.ok(!formatFooterSummary(6, Number.NaN).includes('💧'));
+});
+
+test('formatFooterSummary still renders for a zero-footprint session', () => {
+  assert.equal(formatFooterSummary(0, 0), '🌱 0 g');
 });

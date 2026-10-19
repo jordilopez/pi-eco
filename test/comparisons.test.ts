@@ -1,6 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { describeImpact, describeImpactCompact } from '../src/comparisons.ts';
+import {
+  describeImpact,
+  describeImpactCompact,
+  describeWaterImpact,
+  describeWaterImpactCompact,
+} from '../src/comparisons.ts';
 
 test('picks the anchor whose quantity is near one', () => {
   assert.equal(describeImpact(6), '1 smartphone charge');
@@ -35,4 +40,23 @@ test('compact form is short and grammatical', () => {
 test('larger footprints map to larger anchors', () => {
   assert.equal(describeImpact(1000), '2 loads of laundry');
   assert.equal(describeImpact(10_000), '3.3 cheeseburgers');
+});
+
+test('water anchors cover the microlitre-to-litre range', () => {
+  // A single prompt lands in the microlitre range and must not collapse
+  // to "less than one glass".
+  assert.equal(describeWaterImpact(0.00015), '3 drops of water');
+  assert.equal(describeWaterImpact(0.00126), 'less than one teaspoon');
+  assert.equal(describeWaterImpact(0.25), '1 glass of water');
+  assert.equal(describeWaterImpact(6), '1 toilet flush');
+  assert.equal(describeWaterImpact(150), '1 bath');
+});
+
+test('water compact form pluralises correctly', () => {
+  assert.equal(describeWaterImpactCompact(0.00015), '3 drops');
+  assert.equal(describeWaterImpactCompact(0.00005), '1 drop');
+  assert.equal(describeWaterImpactCompact(0.00126), '<1 teaspoon');
+  assert.equal(describeWaterImpactCompact(0.25), '1 glass');
+  assert.equal(describeWaterImpactCompact(0), '');
+  assert.equal(describeWaterImpactCompact(-1), '');
 });
