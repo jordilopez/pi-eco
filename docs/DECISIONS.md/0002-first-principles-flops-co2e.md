@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted (the energy-band and decode-constant portions are **superseded by [ADR-0009](0009-energy-uncertainty-band-revision.md)**; the first-principles approach itself remains in force)
 
 ## Date
 
@@ -26,7 +26,7 @@ The data-quality story for (1) is also weak: per-request energy numbers are not 
   - Cache read: `CACHE_READ_FACTOR = 0.1` (≈ 10% of prefill cost)
   - Cache write: `CACHE_WRITE_FACTOR = 1.25` (≈ 25% over prefill cost)
 - Data-center overhead: `PUE` default `1.2`, range `1.1`–`1.5`.
-- Energy uncertainty band: `ENERGY_LOW_FACTOR = 0.3`, `ENERGY_HIGH_FACTOR = 5.0` (typical-95% envelope, ~17x on energy alone — see docs/MODEL.md §5 and §11 for the per-component derivation).
+- Energy uncertainty band: `ENERGY_LOW_FACTOR = 0.4`, `ENERGY_HIGH_FACTOR = 2.5` (one order of magnitude overall). **Widened to `0.3`/`5.0` by [ADR-0009](0009-energy-uncertainty-band-revision.md).**
 - **Always report a range** (central + low/high). A single-number CO2e figure is wrong by definition here.
 - Math lives in `src/estimator.ts`. Pure, no I/O.
 - Embodied emissions are opt-in (`includeEmbodied: true`) and reported separately (default `3 gCO2e` per million tokens for a shared H100-class fleet; training amortization omitted as noise at per-prompt scale).
@@ -40,6 +40,6 @@ The data-quality story for (1) is also weak: per-request energy numbers are not 
 ## Consequences
 
 - Numbers are reproducible from constants; anyone can audit the math against an H100-class accelerator spec sheet.
-- Constants sit at the top of `src/estimator.ts` with one-line rationale comments; future bumps (Blackwell-class) are one-line edits + ADR.
+- Constants sit at the top of `src/estimator.ts` with rationale comments; future bumps (Blackwell-class) are one-line edits + ADR.
 - The reported band is _intentionally wide_: it carries the hardware, batching, utilization, PUE, and grid intensity uncertainty rather than hiding any one of them behind a single factor.
 - New accelerators need updated efficiency constants, not a re-trained model.

@@ -6,7 +6,7 @@ Accepted
 
 ## Date
 
-2026-10-20
+2026-10-19
 
 ## Context
 
@@ -39,6 +39,10 @@ Constants (rounded; rationale in code comments):
 | `WUE_HIGH_L_PER_KWH`      | 2.0   | Traditional chilled-water in warm regions     |
 | `GRID_WATER_LOW_FACTOR`   | 0.5   | ±50% per-region uncertainty on grid water     |
 | `GRID_WATER_HIGH_FACTOR`  | 1.5   | same                                           |
+
+Both band factors live in `src/grid.ts` next to `GRID_WATER_TABLE`, not in `src/water.ts`,
+because they describe the table rather than the estimation. `src/estimator.ts` and
+`src/water.ts` import them from there.
 
 ### New static table: `GRID_WATER_TABLE` in `src/grid.ts`
 
@@ -83,6 +87,7 @@ A small table analogous to the CO2e anchors:
 - Confidence is hardcoded `estimated` for the WUE term until per-datacenter WUE becomes published. This is honest; the alternative would be either dropping on-site WUE (significantly under-counting consumption) or pretending to know it (lying).
 - Both grids are resolved in `index.ts` for every tool call and footer update; the resolution cost is one extra static-table lookup (live water is not implemented). Negligible.
 - Per-region water intensity is **less vetted** than per-region carbon intensity. ±50% per region is honest; better numbers would need a published ETP/WRI panel.
+- **Known limitation:** the water range does **not** re-apply the energy uncertainty band. `estimateWater` multiplies the *central* facility energy and carries only the WUE and grid-water bands, so the printed water range is narrower than it should be relative to carbon. Fixing it means threading `ENERGY_LOW_FACTOR` / `ENERGY_HIGH_FACTOR` (see [ADR-0009](0009-energy-uncertainty-band-revision.md)) through `estimateWater`; deferred, and recorded in [docs/MODEL.md](../MODEL.md) §11.
 
 ## What we are deliberately NOT doing
 
