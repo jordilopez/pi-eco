@@ -371,6 +371,15 @@ export interface GridWaterIntensity {
 }
 
 /**
+ * Per-region uncertainty band factor for grid water intensity. The per-region
+ * static values in {@link GRID_WATER_TABLE} are gross order-of-magnitude
+ * averages; +/-50% is realistic because season and cooling technology swing
+ * the figure.
+ */
+export const GRID_WATER_LOW_FACTOR = 0.5;
+export const GRID_WATER_HIGH_FACTOR = 1.5;
+
+/**
  * Static average grid water-consumption table, L/kWh consumed.
  * Same region keys as {@link GRID_TABLE}. Hydro-dominant grids run near
  * zero (run-of-river hydro does not evaporate); coal- and nuclear-heavy
@@ -465,8 +474,8 @@ export function staticGridWaterIntensity(region?: string): GridWaterIntensity {
     return {
       region: key,
       litersPerKwh: world,
-      lowLitersPerKwh: Math.round(world * 0.5 * 100) / 100,
-      highLitersPerKwh: Math.round(world * 1.5 * 100) / 100,
+      lowLitersPerKwh: Math.round(world * GRID_WATER_LOW_FACTOR * 100) / 100,
+      highLitersPerKwh: Math.round(world * GRID_WATER_HIGH_FACTOR * 100) / 100,
       source: `unknown region "${key}"; fell back to WORLD consumed-water average`,
       live: false,
     };
@@ -474,8 +483,8 @@ export function staticGridWaterIntensity(region?: string): GridWaterIntensity {
   return {
     region: key,
     litersPerKwh: value,
-    lowLitersPerKwh: Math.round(value * 0.5 * 100) / 100,
-    highLitersPerKwh: Math.round(value * 1.5 * 100) / 100,
+    lowLitersPerKwh: Math.round(value * GRID_WATER_LOW_FACTOR * 100) / 100,
+    highLitersPerKwh: Math.round(value * GRID_WATER_HIGH_FACTOR * 100) / 100,
     source: 'static consumed-water table (fuel mix averages)',
     live: false,
   };

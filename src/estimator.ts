@@ -14,7 +14,11 @@
 
 import { resolveModelEnergy, type Confidence } from './models.ts';
 import { describeImpact, describeWaterImpact } from './comparisons.ts';
-import { staticGridWaterIntensity } from './grid.ts';
+import {
+  staticGridWaterIntensity,
+  GRID_WATER_LOW_FACTOR,
+  GRID_WATER_HIGH_FACTOR,
+} from './grid.ts';
 import { estimateWater, formatVolume, type WaterResult } from './water.ts';
 
 /**
@@ -242,9 +246,12 @@ export function estimateCarbon(input: EstimateInput): EstimateResult {
     input.gridWaterIntensity > 0
       ? {
           litersPerKwh: input.gridWaterIntensity,
-          lowLitersPerKwh: input.gridWaterLow ?? input.gridWaterIntensity * 0.5,
+          lowLitersPerKwh:
+            input.gridWaterLow ??
+            input.gridWaterIntensity * GRID_WATER_LOW_FACTOR,
           highLitersPerKwh:
-            input.gridWaterHigh ?? input.gridWaterIntensity * 1.5,
+            input.gridWaterHigh ??
+            input.gridWaterIntensity * GRID_WATER_HIGH_FACTOR,
           region: input.region ?? 'unknown',
           source: input.gridWaterSource ?? 'caller-supplied',
           live: false,

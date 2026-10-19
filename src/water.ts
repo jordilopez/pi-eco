@@ -26,6 +26,8 @@
  * magnitude.
  */
 
+import { GRID_WATER_LOW_FACTOR, GRID_WATER_HIGH_FACTOR } from './grid.ts';
+
 export type WaterConfidence = 'published' | 'estimated';
 
 export interface WaterInput {
@@ -85,13 +87,6 @@ export const WUE_LOW_L_PER_KWH = 0.3;
 
 /** Upper bound for on-site WUE, traditional chilled-water in warm regions. */
 export const WUE_HIGH_L_PER_KWH = 2.0;
-
-/**
- * Per-region uncertainty band factor for grid water intensity. The per-region
- * static values are gross order-of-magnitude averages; +/-50% is reasonable.
- */
-export const GRID_WATER_LOW_FACTOR = 0.5;
-export const GRID_WATER_HIGH_FACTOR = 1.5;
 
 function nonNegative(value: number | undefined): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
