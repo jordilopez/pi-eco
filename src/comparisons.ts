@@ -127,7 +127,14 @@ function closestComparison(gramsCO2e: number): Match {
 }
 
 /** Count as a string, or null when the quantity is below one. */
-function formatCount(quantity: number): string | null {
+/**
+ * Format a comparison quantity (>0) into a count string suitable for
+ * "1 glass" / "3 drops" / "2 smartphone charges".
+ *
+ * Public contract used by describeImpact and describeWaterImpact; see
+ * those for the surrounding pluralisation logic.
+ */
+function formatSmallCount(quantity: number): string | null {
   if (quantity < 1) return null;
   if (quantity >= 10) return String(Math.round(quantity));
   const rounded = Math.round(quantity * 10) / 10;
@@ -258,25 +265,27 @@ function closestWaterComparison(
 
 /**
  * Describe a water (consumed) footprint as a familiar everyday activity.
- * Shares the count formatter with {@link describeImpact}.
+ * Uses {@link formatSmallCount}, the same count formatter as
+ * {@link describeImpact}.
  */
 export function describeWaterImpact(liters: number): string {
   const match = closestWaterComparison(liters);
   if (!match) return 'no measurable footprint';
-  const count = formatCount(match.quantity);
+  const count = formatSmallCount(match.quantity);
   if (count === null) return `less than one ${match.comparison.singular}`;
   return `${count} ${count === '1' ? match.comparison.singular : match.comparison.plural}`;
 }
 
 /**
  * Compact version of {@link describeWaterImpact} for tight UI spaces.
- * Shares the count formatter with {@link describeImpactCompact}.
+ * Uses {@link formatSmallCount}, the same count formatter as
+ * {@link describeImpactCompact}.
  */
 export function describeWaterImpactCompact(liters: number): string {
   const match = closestWaterComparison(liters);
   if (!match) return '';
   const singular = match.comparison.shortSingular;
-  const count = formatCount(match.quantity);
+  const count = formatSmallCount(match.quantity);
   return count === null
     ? `<1 ${singular}`
     : `${count} ${count === '1' ? singular : match.comparison.short}`;
@@ -298,7 +307,7 @@ export function describeImpact(gramsCO2e: number): string {
     case 'km':
       return `${formatDistance(quantity)} of ${comparison.singular}`;
     case 'each': {
-      const count = formatCount(quantity);
+      const count = formatSmallCount(quantity);
       if (count === null) return `less than one ${comparison.singular}`;
       return `${count} ${count === '1' ? comparison.singular : comparison.plural}`;
     }
@@ -319,7 +328,7 @@ export function describeImpactCompact(gramsCO2e: number): string {
     return `${formatDistance(quantity)} ${comparison.short}`;
   }
   const singular = comparison.shortSingular;
-  const count = formatCount(quantity);
+  const count = formatSmallCount(quantity);
   return count === null
     ? `<1 ${singular}`
     : `${count} ${count === '1' ? singular : comparison.short}`;
