@@ -1,7 +1,7 @@
 # pi-eco
 
-A [pi](https://github.com/earendil-works/pi) extension that estimates the carbon
-footprint of prompts and sessions.
+A [pi](https://github.com/earendil-works/pi) extension that estimates the
+carbon **and water** footprint of prompts and sessions.
 
 It exposes two tools, a command, and a footer status line:
 
@@ -174,6 +174,56 @@ stays readable at any scale. These are order-of-magnitude anchors for intuition
 only — a session that "equals one smartphone charge" is an analogy, not a
 measurement. Always present them as approximate.
 
+## Water
+
+Every carbon estimate also reports the **water consumed** — on-site WUE plus
+off-site grid thermoelectric consumption. The formula mirrors carbon: it is a
+linear multiplier on the same facility energy the CO2e term already uses, so
+adding water costs no extra data collection on the user side.
+
+```
+water (L) = facility_energy (kWh) × ( WUE + gridWaterIntensity )
+```
+
+| Constant                 | Value | Notes                                                     |
+| ------------------------ | ----- | --------------------------------------------------------- |
+| `WUE_DEFAULT_L_PER_KWH`  | `1.0` | central on-site WUE; modern sealed ~0.3, traditional ~2.0 |
+| `WUE_LOW_L_PER_KWH`      | `0.3` | Microsoft-class sealed liquid cooling                     |
+| `WUE_HIGH_L_PER_KWH`     | `2.0` | traditional chilled-water in warm regions                 |
+| `GRID_WATER_LOW_FACTOR`  | `0.5` | ±50% per-region uncertainty on grid water                 |
+| `GRID_WATER_HIGH_FACTOR` | `1.5` | same                                                      |
+
+The per-region grid water table in `src/grid.ts` (`GRID_WATER_TABLE`) covers
+the same region keys as the carbon table. Hydro-dominant grids (`CA-QC`, `NO`)
+sit near 0 because run-of-river hydro does not evaporate; coal-/nuclear-heavy
+grids (`PL`, `CN`, `IN`, `CA-AB`, `FR`, `BE`) sit at 1.4–1.8 L/kWh because of
+evaporative cooling.
+
+### Water anchors
+
+| Anchor           | L / unit |
+| ---------------- | -------- |
+| Glass of water   | 0.25 L   |
+| Toilet flush     | 6 L      |
+| Dishwasher cycle | 12 L     |
+| Short shower     | 50 L     |
+| Bath             | 150 L    |
+
+Same `closestComparison` log-scale selection as the CO2e anchors.
+
+### Critical caveat: **volume ≠ water stress**
+
+1 L in a water-rich grid (Quebec hydro) and 1 L in a water-stressed grid
+(Arizona coal) are not equivalent in moral weight. This report tracks volume,
+not stress. A second axis (WRI Aqueduct water-stress overlay) is out of scope;
+see [ADR-0008](docs/DECISIONS.md/0008-prompt-water-estimation.md).
+
+### Live water data
+
+**Not implemented.** No equivalent of Ember/UK ESO/EIA publishes per-region
+water intensity. The static table is used everywhere, with the same widening
+logic the carbon path applies for unknown datacentre regions.
+
 ## Configuration
 
 | Env var                    | Effect                                                                 |
@@ -193,6 +243,10 @@ CLI flags: `--carbon-region <REGION>`, `--carbon-datacenter-region <REGION>`.
 - Embodied emissions can dominate for lightly-used GPUs.
 - Claims of "X mg CO2e" imply false precision. Report the range or the order of
   magnitude.
+- Water is even less precisely known than carbon: per-datacenter WUE is rarely
+  published; per-region grid water intensity has no live data source; **volume
+  is not water stress** — a 1 L figure in Quebec and a 1 L figure in Arizona
+  are not equivalent. Use the figure as intuition, not as a sustainability KPI.
 
 ## Architecture
 
@@ -217,9 +271,10 @@ Layout:
 ```
 index.ts            extension entry (tools, command, status line)
 src/models.ts       model -> active-parameter registry
-src/grid.ts         grid intensity table + live API
-src/estimator.ts    the CO2e model
-src/comparisons.ts  everyday-activity anchors
+src/grid.ts         grid intensity tables (carbon + water) + live APIs
+src/estimator.ts    the CO2e + water model
+src/water.ts        water multiplier (WUE + grid consumption)
+src/comparisons.ts  everyday-activity anchors (CO2e + water)
 src/providers.ts    provider -> datacenter location hints
 src/datacenter.ts   datacenter region resolution
 src/session.ts      session usage aggregation
