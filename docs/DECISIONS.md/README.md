@@ -28,7 +28,7 @@ This directory holds the project's ADRs. One file per decision, numbered sequent
 
 ## Adding a new ADR
 
-1. Pick the next number (`NNNN`) from this index; add a row above the last line.
+1. Pick the next number (`NNNN`) from this index; add a row at the bottom of the table (the index is ordered by ascending ADR number, oldest first).
 2. Copy the template from any existing ADR in this folder.
 3. Reference any ADRs being superseded from `Status`.
 4. Update the README and `AGENTS.md` alongside any user-visible change.
