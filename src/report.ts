@@ -160,10 +160,21 @@ export function formatFooterSummary(
   gramsCO2e: number,
   waterLiters: number,
 ): string {
-  const carbonImpact = describeImpactCompact(gramsCO2e);
-  const carbon = `🌱 ${formatMass(gramsCO2e)}${carbonImpact ? ` ≈ ${carbonImpact}` : ''}`;
+  const carbon = footerLine(
+    '🌱',
+    formatMass(gramsCO2e),
+    describeImpactCompact(gramsCO2e),
+  );
   if (!Number.isFinite(waterLiters) || waterLiters <= 0) return carbon;
-  const waterImpact = describeWaterImpactCompact(waterLiters);
-  const water = `💧 ${formatVolume(waterLiters)}${waterImpact ? ` ≈ ${waterImpact}` : ''}`;
+  const water = footerLine(
+    '💧',
+    formatVolume(waterLiters),
+    describeWaterImpactCompact(waterLiters),
+  );
   return `${carbon} · ${water}`;
+}
+
+/** One half of the footer: emoji, formatted value, and an optional comparison anchor. */
+function footerLine(emoji: string, value: string, impact: string): string {
+  return impact ? `${emoji} ${value} ≈ ${impact}` : `${emoji} ${value}`;
 }
