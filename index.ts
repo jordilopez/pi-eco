@@ -34,21 +34,30 @@ import {
   knownRegions,
   resolveGridIntensity,
   staticGridIntensity,
+  staticGridWaterIntensity,
   unknownLocationGrid,
+  unknownLocationGridWater,
   widenGrid,
+  widenGridWater,
   type GridIntensity,
+  type GridWaterIntensity,
 } from './src/grid.ts';
 import {
   resolveDatacenterRegion,
   type DatacenterRegion,
 } from './src/datacenter.ts';
 import { entriesAfterReset, RESET_MARKER } from './src/session.ts';
-import { describeImpact, describeImpactCompact } from './src/comparisons.ts';
+import {
+  describeImpact,
+  describeImpactCompact,
+  describeWaterImpact,
+} from './src/comparisons.ts';
 import {
   estimateSession,
   formatSessionReport,
   type SessionEstimate,
 } from './src/report.ts';
+import { formatVolume } from './src/water.ts';
 
 const STATUS_KEY = 'pi-eco';
 
@@ -69,6 +78,9 @@ const estimateOutputSchema = Type.Object({
   lowGramsCO2e: Type.Number(),
   highGramsCO2e: Type.Number(),
   embodiedGramsCO2e: Type.Number(),
+  waterLiters: Type.Number(),
+  lowWaterLiters: Type.Number(),
+  highWaterLiters: Type.Number(),
 });
 
 function toStructured(result: EstimateResult) {
@@ -85,6 +97,11 @@ function toStructured(result: EstimateResult) {
     lowGramsCO2e: result.lowGramsCO2e,
     highGramsCO2e: result.highGramsCO2e,
     embodiedGramsCO2e: result.embodiedGramsCO2e,
+    waterLiters: result.water.liters,
+    lowWaterLiters: result.water.lowLiters,
+    highWaterLiters: result.water.highLiters,
+    waterWue: result.water.wue,
+    gridWaterIntensity: result.water.gridWaterIntensity,
   };
 }
 
@@ -188,6 +205,25 @@ export default function (pi: ExtensionAPI) {
     );
   };
 
+  /** Static-only water grid for a resolved datacenter region. */
+  const waterGridFor = (resolution: DatacenterRegion): GridWaterIntensity => {
+    if (resolution.widen === 'full') {
+      return {
+        ...unknownLocationGridWater(),
+        source: `${unknownLocationGridWater().source}; ${resolution.note}`,
+      };
+    }
+    const base = staticGridWaterIntensity(resolution.region);
+    const widened =
+      resolution.widen === 'partial'
+        ? widenGridWater(base, PARTIAL_LOW_FACTOR, PARTIAL_HIGH_FACTOR)
+        : base;
+    return {
+      ...widened,
+      source: `${widened.source}; ${resolution.note}`,
+    };
+  };
+
   const estimateTool = defineTool({
     name: 'carbon_estimate',
     label: 'Carbon Estimate',
@@ -248,6 +284,7 @@ export default function (pi: ExtensionAPI) {
         params.datacenterRegion ?? params.region,
       );
       const grid = await liveGridFor(resolution);
+      const water = waterGridFor(resolution);
       const input: EstimateInput = {
         model: params.model ?? ctx.model?.id,
         inputTokens: params.inputTokens,
@@ -262,6 +299,10 @@ export default function (pi: ExtensionAPI) {
         gridHigh: grid.highGramsPerKwh,
         region: grid.region,
         gridSource: grid.source,
+        gridWaterIntensity: water.litersPerKwh,
+        gridWaterLow: water.lowLitersPerKwh,
+        gridWaterHigh: water.highLitersPerKwh,
+        gridWaterSource: water.source,
       };
       const result = estimateCarbon(input);
       return {
@@ -281,8 +322,12 @@ export default function (pi: ExtensionAPI) {
         `${theme.fg('success', '🌱 ')}${theme.fg('toolTitle', theme.bold(formatMass(details.gramsCO2e)))}${theme.fg('muted', ' CO2e')} ${theme.fg('dim', `(range ${formatMass(details.lowGramsCO2e)} – ${formatMass(details.highGramsCO2e)})`)}`,
         theme.fg('muted', `≈ ${describeImpact(details.gramsCO2e)}`),
         theme.fg(
+          'muted',
+          `💧 ${theme.bold(formatVolume(details.water.liters))} ${theme.fg('dim', `(range ${formatVolume(details.water.lowLiters)} – ${formatVolume(details.water.highLiters)}) - ${describeWaterImpact(details.water.liters)}`)}`,
+        ),
+        theme.fg(
           'dim',
-          `${details.model} (~${details.activeParamsB}B active) · ${formatEnergy(details.facilityKwh)} · ${details.gridIntensity} gCO2e/kWh`,
+          `${details.model} (~${details.activeParamsB}B active) · ${formatEnergy(details.facilityKwh)} · ${details.gridIntensity} gCO2e/kWh · ${details.water.gridWaterIntensity} L/kWh water`,
         ),
       ];
       return new Text(lines.join('\n'), 0, 0);

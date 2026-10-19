@@ -114,3 +114,29 @@ test('formatEstimate includes a relatable comparison', () => {
   });
   assert.match(formatEstimate(result), /About the same as: /);
 });
+
+test('estimateCarbon always returns a Water result', () => {
+  const result = estimateCarbon({
+    model: '70b',
+    inputTokens: 1_000,
+    outputTokens: 500,
+    gridIntensity: 400,
+    region: 'US',
+  });
+  assert.ok(result.water, 'water object present');
+  assert.ok(result.water.liters > 0, 'central > 0');
+  assert.ok(result.water.lowLiters <= result.water.liters);
+  assert.ok(result.water.liters <= result.water.highLiters);
+});
+
+test('formatEstimate includes a Water line', () => {
+  const result = estimateCarbon({
+    model: '70b',
+    inputTokens: 1_000,
+    outputTokens: 500,
+    gridIntensity: 400,
+    region: 'US',
+  });
+  assert.match(formatEstimate(result), /Water:/);
+  assert.match(formatEstimate(result), /consumed/);
+});

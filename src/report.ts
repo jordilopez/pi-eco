@@ -9,7 +9,8 @@ import {
   formatMass,
   type EstimateResult,
 } from './estimator.ts';
-import { describeImpact } from './comparisons.ts';
+import { describeImpact, describeWaterImpact } from './comparisons.ts';
+import { formatVolume } from './water.ts';
 import type { GridIntensity } from './grid.ts';
 import {
   collectSessionUsage,
@@ -28,6 +29,9 @@ export interface SessionEstimate {
   gramsCO2e: number;
   lowGramsCO2e: number;
   highGramsCO2e: number;
+  waterLiters: number;
+  lowWaterLiters: number;
+  highWaterLiters: number;
   facilityKwh: number;
   totals: TokenTotals;
   grid: GridIntensity;
@@ -84,6 +88,18 @@ export function estimateSession(
       (sum, entry) => sum + entry.estimate.highGramsCO2e,
       0,
     ),
+    waterLiters: perModel.reduce(
+      (sum, entry) => sum + entry.estimate.water.liters,
+      0,
+    ),
+    lowWaterLiters: perModel.reduce(
+      (sum, entry) => sum + entry.estimate.water.lowLiters,
+      0,
+    ),
+    highWaterLiters: perModel.reduce(
+      (sum, entry) => sum + entry.estimate.water.highLiters,
+      0,
+    ),
     facilityKwh: perModel.reduce(
       (sum, entry) => sum + entry.estimate.facilityKwh,
       0,
@@ -105,6 +121,7 @@ export function formatSessionReport(estimate: SessionEstimate): string {
     `Session footprint: ${formatMass(estimate.gramsCO2e)} CO2e (range ${formatMass(estimate.lowGramsCO2e)} – ${formatMass(estimate.highGramsCO2e)})`,
     `About the same as: ${describeImpact(estimate.gramsCO2e)}`,
     `Energy: ${formatEnergy(estimate.facilityKwh)} facility | Grid: ${estimate.grid.gramsPerKwh} gCO2e/kWh (${estimate.grid.region})`,
+    `Water: ${formatVolume(estimate.waterLiters)} consumed (range ${formatVolume(estimate.lowWaterLiters)} – ${formatVolume(estimate.highWaterLiters)}) - about ${describeWaterImpact(estimate.waterLiters)}`,
     `Usage: ${estimate.requests} responses, ${totalTokens(estimate.totals)} tokens`,
     '',
     'By model:',
@@ -112,7 +129,7 @@ export function formatSessionReport(estimate: SessionEstimate): string {
   for (const entry of estimate.perModel) {
     const tokens = totalTokens(entry.tokens);
     lines.push(
-      `  ${entry.model}: ${formatMass(entry.estimate.gramsCO2e)} CO2e, ${tokens} tokens (${entry.tokens.input} in, ${entry.tokens.output} out, ${entry.tokens.cacheRead} cached)`,
+      `  ${entry.model}: ${formatMass(entry.estimate.gramsCO2e)} CO2e, ${formatVolume(entry.estimate.water.liters)} water, ${tokens} tokens (${entry.tokens.input} in, ${entry.tokens.output} out, ${entry.tokens.cacheRead} cached)`,
     );
   }
   lines.push(

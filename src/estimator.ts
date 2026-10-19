@@ -13,7 +13,9 @@
  */
 
 import { resolveModelEnergy, type Confidence } from './models.ts';
-import { describeImpact } from './comparisons.ts';
+import { describeImpact, describeWaterImpact } from './comparisons.ts';
+import { staticGridWaterIntensity } from './grid.ts';
+import { estimateWater, formatVolume, type WaterResult } from './water.ts';
 
 /**
  * Effective prefill efficiency of an H100-class accelerator under real serving
@@ -70,6 +72,14 @@ export interface EstimateInput {
   region?: string;
   /** Provenance of the grid intensity, for reporting. */
   gridSource?: string;
+  /** Off-site grid water intensity, L/kWh consumed. Resolved from region when omitted. */
+  gridWaterIntensity?: number;
+  /** Lower bound for off-site grid water intensity, L/kWh. */
+  gridWaterLow?: number;
+  /** Upper bound for off-site grid water intensity, L/kWh. */
+  gridWaterHigh?: number;
+  /** Provenance of the grid water intensity, for reporting. */
+  gridWaterSource?: string;
   /** Include the embodied-hardware term. Default false. */
   includeEmbodied?: boolean;
   /** Embodied share, gCO2e per million tokens. */
@@ -101,6 +111,11 @@ export interface EstimateResult {
   lowGramsCO2e: number;
   highGramsCO2e: number;
   embodiedGramsCO2e: number;
+  /**
+   * Water consumed: on-site WUE + off-site grid consumption. Off-site term is
+   * zero when no region or grid water intensity was supplied.
+   */
+  water: WaterResult;
   breakdown: EstimateBreakdown;
   notes: string[];
 }
@@ -181,6 +196,33 @@ export function estimateCarbon(input: EstimateInput): EstimateResult {
     'Order-of-magnitude estimate; report as a range, not a precise figure.',
   );
 
+  // Water footprint. If the caller did not supply a grid water intensity,
+  // fall back to the static table for the same region. If region is also
+  // missing, the off-site term stays zero and water.ts emits a warning note.
+  const resolvedWaterGrid =
+    typeof input.gridWaterIntensity === 'number' &&
+    Number.isFinite(input.gridWaterIntensity) &&
+    input.gridWaterIntensity > 0
+      ? {
+          litersPerKwh: input.gridWaterIntensity,
+          lowLitersPerKwh: input.gridWaterLow ?? input.gridWaterIntensity * 0.5,
+          highLitersPerKwh:
+            input.gridWaterHigh ?? input.gridWaterIntensity * 1.5,
+          region: input.region ?? 'unknown',
+          source: input.gridWaterSource ?? 'caller-supplied',
+          live: false,
+        }
+      : staticGridWaterIntensity(input.region);
+
+  const water = estimateWater({
+    facilityKwh,
+    gridWaterIntensity: resolvedWaterGrid.litersPerKwh,
+    gridWaterLow: resolvedWaterGrid.lowLitersPerKwh,
+    gridWaterHigh: resolvedWaterGrid.highLitersPerKwh,
+    region: resolvedWaterGrid.region,
+    gridWaterSource: input.gridWaterSource ?? `${resolvedWaterGrid.source}`,
+  });
+
   return {
     model: model.id,
     activeParamsB: model.activeParamsB,
@@ -196,6 +238,7 @@ export function estimateCarbon(input: EstimateInput): EstimateResult {
     lowGramsCO2e,
     highGramsCO2e,
     embodiedGramsCO2e: embodiedGramsCO2e,
+    water,
     breakdown: {
       prefillTokens,
       decodeTokens: outputTokens,
@@ -232,6 +275,7 @@ export function formatEstimate(result: EstimateResult): string {
     `Model: ${result.model} (~${result.activeParamsB}B active, ${result.modelConfidence})`,
     `Energy: ${formatEnergy(result.facilityKwh)} facility (${formatEnergy(result.computeKwh)} compute x PUE ${result.pue})`,
     `Grid: ${result.gridIntensity} gCO2e/kWh (${result.region}) - ${result.gridSource}`,
+    `Water: ${formatVolume(result.water.liters)} consumed (range ${formatVolume(result.water.lowLiters)} – ${formatVolume(result.water.highLiters)}) - WUE ${result.water.wue} L/kWh, grid ${result.water.gridWaterIntensity} L/kWh (${result.water.region})${result.water.liters > 0 ? `, about ${describeWaterImpact(result.water.liters)}` : ''}`,
     `Tokens: ${Math.round(result.breakdown.prefillTokens)} prefill, ${result.breakdown.decodeTokens} decode`,
     `Compute split: ${result.breakdown.prefillJoules.toFixed(2)} J prefill, ${result.breakdown.decodeJoules.toFixed(2)} J decode`,
   ];

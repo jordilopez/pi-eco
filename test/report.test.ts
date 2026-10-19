@@ -51,3 +51,17 @@ test('non-empty session report includes a relatable comparison', () => {
   const report = estimateSession(entries, staticGridIntensity('FR'));
   assert.match(formatSessionReport(report), /About the same as: /);
 });
+
+test('non-empty session report includes aggregated water', () => {
+  const report = estimateSession(entries, staticGridIntensity('FR'));
+  assert.match(formatSessionReport(report), /Water:/);
+  assert.ok(report.waterLiters > 0);
+  assert.ok(report.lowWaterLiters <= report.waterLiters);
+  assert.ok(report.waterLiters <= report.highWaterLiters);
+  // Aggregation per-model sums cleanly.
+  const sum = report.perModel.reduce(
+    (total, entry) => total + entry.estimate.water.liters,
+    0,
+  );
+  assert.ok(Math.abs(sum - report.waterLiters) < 1e-12);
+});

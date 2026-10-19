@@ -155,6 +155,105 @@ function formatDistance(km: number): string {
 }
 
 /**
+ * Human-scale comparisons for a water (consumed) figure in litres.
+ * Like the CO2e anchors, these are order-of-magnitude figures and exist to
+ * build intuition, not to be precise. Volume is not water stress.
+ */
+export interface WaterComparison {
+  id: string;
+  /** Litres consumed for one unit of the activity. */
+  litersPerUnit: number;
+  /** Singular noun phrase. */
+  singular: string;
+  /** Plural noun phrase. */
+  plural: string;
+  /** Short label for compact output. */
+  short: string;
+}
+
+/** Anchors sorted by footprint, smallest first. */
+export const WATER_COMPARISONS: readonly WaterComparison[] = [
+  {
+    id: 'glass',
+    litersPerUnit: 0.25,
+    singular: 'glass of water',
+    plural: 'glasses of water',
+    short: 'glass',
+  },
+  {
+    id: 'flush',
+    litersPerUnit: 6,
+    singular: 'toilet flush',
+    plural: 'toilet flushes',
+    short: 'flush',
+  },
+  {
+    id: 'dishwasher',
+    litersPerUnit: 12,
+    singular: 'dishwasher cycle',
+    plural: 'dishwasher cycles',
+    short: 'dishwasher',
+  },
+  {
+    id: 'shower',
+    litersPerUnit: 50,
+    singular: 'short shower',
+    plural: 'short showers',
+    short: 'shower',
+  },
+  {
+    id: 'bath',
+    litersPerUnit: 150,
+    singular: 'bath',
+    plural: 'baths',
+    short: 'bath',
+  },
+];
+
+function closestWaterComparison(
+  liters: number,
+): { comparison: WaterComparison; quantity: number } | null {
+  if (!Number.isFinite(liters) || liters <= 0) return null;
+  let best = WATER_COMPARISONS[0];
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const c of WATER_COMPARISONS) {
+    const quantity = liters / c.litersPerUnit;
+    const distance = Math.abs(Math.log10(Math.max(quantity, 1e-9)));
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = c;
+    }
+  }
+  return { comparison: best, quantity: liters / best.litersPerUnit };
+}
+
+function formatWaterCount(quantity: number): string | null {
+  if (quantity < 1) return null;
+  if (quantity >= 10) return String(Math.round(quantity));
+  const rounded = Math.round(quantity * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+/** Describe a water (consumed) footprint as a familiar everyday activity. */
+export function describeWaterImpact(liters: number): string {
+  const match = closestWaterComparison(liters);
+  if (!match) return 'no measurable footprint';
+  const count = formatWaterCount(match.quantity);
+  if (count === null) return `less than one ${match.comparison.singular}`;
+  return `${count} ${count === '1' ? match.comparison.singular : match.comparison.plural}`;
+}
+
+/** Compact version of {@link describeWaterImpact} for tight UI spaces. */
+export function describeWaterImpactCompact(liters: number): string {
+  const match = closestWaterComparison(liters);
+  if (!match) return '';
+  const count = formatWaterCount(match.quantity);
+  return count === null
+    ? `<1 ${match.comparison.short}`
+    : `${count} ${match.comparison.short}`;
+}
+
+/**
  * Describe a footprint as the closest everyday activity, e.g.
  * "1 hour of streaming video" or "less than one smartphone charge".
  * Returns "no measurable footprint" for zero or invalid input.

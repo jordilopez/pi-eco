@@ -345,3 +345,176 @@ export async function resolveGridIntensity(
 export function knownRegions(): string[] {
   return Object.keys(GRID_TABLE).sort();
 }
+
+// ─── Grid water intensity (consumed water for electricity generation) ────
+//
+// Values are litres CONSUMED per kWh (i.e. evaporated/lost), not withdrawn.
+// Withdrawal is typically 5-50x higher and not what we want for a
+// sustainability figure. Sources: Macknick et al. 2012 for fuel-level
+// factors; mapped to regional averages from public utility data and
+// World Bank ESMAP figures. Order-of-magnitude; +/-50% per region is
+// realistic because season and cooling technology swing the figure.
+
+export interface GridWaterIntensity {
+  /** Normalized region key that was resolved. */
+  region: string;
+  /** Central estimate in litres per kWh consumed. */
+  litersPerKwh: number;
+  /** Lower bound for the range. */
+  lowLitersPerKwh: number;
+  /** Upper bound for the range. */
+  highLitersPerKwh: number;
+  /** Provenance of the value. */
+  source: string;
+  /** True when the value came from a live API rather than the static table. */
+  live: boolean;
+}
+
+/**
+ * Static average grid water-consumption table, L/kWh consumed.
+ * Same region keys as {@link GRID_TABLE}. Hydro-dominant grids run near
+ * zero (run-of-river hydro does not evaporate); coal- and nuclear-heavy
+ * grids run high because of evaporative cooling.
+ */
+export const GRID_WATER_TABLE: Record<string, number> = {
+  WORLD: 1.5,
+  EU: 0.8,
+  'EU-27': 0.8,
+
+  // North America
+  US: 0.7,
+  'US-CAL-CISO': 0.5,
+  'US-TEX-ERCO': 1.0,
+  'US-MIDA-PJM': 0.8,
+  'US-NW-PACW': 0.2,
+  'US-NE-ISNE': 0.6,
+  'US-MIDW-MISO': 0.9,
+  'US-SE-SOCO': 0.8,
+  'US-NY-NYIS': 0.6,
+  CA: 0.4,
+  'CA-QC': 0.05,
+  'CA-ON': 0.7,
+  'CA-AB': 1.6,
+  MX: 1.0,
+
+  // Europe
+  FR: 1.5,
+  DE: 0.6,
+  GB: 0.4,
+  ES: 0.5,
+  IT: 0.8,
+  PL: 1.7,
+  SE: 0.1,
+  NO: 0.05,
+  CH: 0.2,
+  IE: 0.1,
+  NL: 0.6,
+  BE: 1.4,
+  AT: 0.4,
+  DK: 0.2,
+  FI: 0.5,
+  PT: 0.6,
+  GR: 0.9,
+  TR: 1.1,
+  CZ: 1.5,
+  RO: 1.0,
+  HU: 1.2,
+  BG: 1.4,
+
+  // South America
+  BR: 0.5,
+  AR: 1.0,
+  CL: 0.6,
+  CO: 0.7,
+  PE: 0.7,
+
+  // Asia-Pacific
+  IN: 1.7,
+  CN: 1.6,
+  JP: 1.4,
+  KR: 1.0,
+  AU: 0.4,
+  NZ: 0.1,
+  SG: 1.0,
+  MY: 1.0,
+  TH: 1.0,
+  VN: 1.0,
+  PH: 1.0,
+  ID: 1.0,
+  TW: 1.5,
+  HK: 1.5,
+
+  // Middle East & Africa
+  ZA: 1.8,
+  AE: 1.5,
+  SA: 1.4,
+  IL: 1.4,
+  EG: 1.4,
+  NG: 1.2,
+  KE: 0.6,
+  ET: 0.2,
+  MA: 1.0,
+};
+
+/** Resolve grid water intensity from the static table. Synchronous, never throws. */
+export function staticGridWaterIntensity(region?: string): GridWaterIntensity {
+  const key = normalizeRegion(region ?? DEFAULT_REGION);
+  const value = GRID_WATER_TABLE[key];
+  if (value === undefined) {
+    const world = GRID_WATER_TABLE.WORLD;
+    return {
+      region: key,
+      litersPerKwh: world,
+      lowLitersPerKwh: Math.round(world * 0.5 * 100) / 100,
+      highLitersPerKwh: Math.round(world * 1.5 * 100) / 100,
+      source: `unknown region "${key}"; fell back to WORLD consumed-water average`,
+      live: false,
+    };
+  }
+  return {
+    region: key,
+    litersPerKwh: value,
+    lowLitersPerKwh: Math.round(value * 0.5 * 100) / 100,
+    highLitersPerKwh: Math.round(value * 1.5 * 100) / 100,
+    source: 'static consumed-water table (fuel mix averages)',
+    live: false,
+  };
+}
+
+/**
+ * Expand a grid water band outward, for cases where the zone is only an
+ * estimate. Low/high are multiplied by the given factors.
+ */
+export function widenGridWater(
+  grid: GridWaterIntensity,
+  lowFactor: number,
+  highFactor: number,
+): GridWaterIntensity {
+  return {
+    ...grid,
+    lowLitersPerKwh: Math.round(grid.lowLitersPerKwh * lowFactor * 100) / 100,
+    highLitersPerKwh:
+      Math.round(grid.highLitersPerKwh * highFactor * 100) / 100,
+  };
+}
+
+/**
+ * Plausible span of grid water intensities where large datacenters actually
+ * run, L/kWh consumed. Used when the datacenter location is unknown. The
+ * span covers clean hydro/wind-heavy grids through coal-heavy grids.
+ */
+export const UNKNOWN_DATACENTER_WATER_LOW = 0.1;
+export const UNKNOWN_DATACENTER_WATER_HIGH = 2.5;
+
+/** A WORLD-based grid water intensity with the full unknown-datacenter band. */
+export function unknownLocationGridWater(): GridWaterIntensity {
+  const central = GRID_WATER_TABLE.WORLD;
+  return {
+    region: 'WORLD',
+    litersPerKwh: central,
+    lowLitersPerKwh: UNKNOWN_DATACENTER_WATER_LOW,
+    highLitersPerKwh: UNKNOWN_DATACENTER_WATER_HIGH,
+    source: 'WORLD average; datacenter location unknown',
+    live: false,
+  };
+}
