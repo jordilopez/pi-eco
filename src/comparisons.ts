@@ -256,28 +256,27 @@ function closestWaterComparison(
   return { comparison: best, quantity: liters / best.litersPerUnit };
 }
 
-function formatWaterCount(quantity: number): string | null {
-  if (quantity < 1) return null;
-  if (quantity >= 10) return String(Math.round(quantity));
-  const rounded = Math.round(quantity * 10) / 10;
-  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
-}
-
-/** Describe a water (consumed) footprint as a familiar everyday activity. */
+/**
+ * Describe a water (consumed) footprint as a familiar everyday activity.
+ * Shares the count formatter with {@link describeImpact}.
+ */
 export function describeWaterImpact(liters: number): string {
   const match = closestWaterComparison(liters);
   if (!match) return 'no measurable footprint';
-  const count = formatWaterCount(match.quantity);
+  const count = formatCount(match.quantity);
   if (count === null) return `less than one ${match.comparison.singular}`;
   return `${count} ${count === '1' ? match.comparison.singular : match.comparison.plural}`;
 }
 
-/** Compact version of {@link describeWaterImpact} for tight UI spaces. */
+/**
+ * Compact version of {@link describeWaterImpact} for tight UI spaces.
+ * Shares the count formatter with {@link describeImpactCompact}.
+ */
 export function describeWaterImpactCompact(liters: number): string {
   const match = closestWaterComparison(liters);
   if (!match) return '';
   const singular = match.comparison.shortSingular;
-  const count = formatWaterCount(match.quantity);
+  const count = formatCount(match.quantity);
   return count === null
     ? `<1 ${singular}`
     : `${count} ${count === '1' ? singular : match.comparison.short}`;
