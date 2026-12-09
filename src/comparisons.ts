@@ -126,12 +126,11 @@ function closestComparison(gramsCO2e: number): Match {
   return { comparison: best, quantity: gramsCO2e / best.gramsPerUnit };
 }
 
-/** Count as a string, or null when the quantity is below one. */
 /**
  * Format a comparison quantity (>0) into a count string suitable for
- * "1 glass" / "3 drops" / "2 smartphone charges".
+ * "1 glass" / "3 drops" / "2 smartphone charges", or null when below one.
  *
- * Public contract used by describeImpact and describeWaterImpact; see
+ * Internal helper shared by describeImpact and describeWaterImpact; see
  * those for the surrounding pluralisation logic.
  */
 function formatSmallCount(quantity: number): string | null {
