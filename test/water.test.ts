@@ -56,6 +56,19 @@ test('estimateWater respects explicit WUE overrides', () => {
   assert.ok(tight.highLiters - tight.liters < 1);
 });
 
+test('preserves explicit zero water bounds', () => {
+  const result = estimateWater({
+    facilityKwh: 1,
+    wue: 1,
+    wueLow: 0,
+    wueHigh: 1,
+    gridWaterIntensity: 0.7,
+    gridWaterLow: 0,
+    gridWaterHigh: 0.7,
+  });
+  assert.equal(result.lowLiters, 0);
+});
+
 test('estimateWater without grid water intensity emits a warning note', () => {
   const result = estimateWater({ facilityKwh: 1 });
   assert.ok(result.notes.some((n) => /grid water intensity supplied/i.test(n)));

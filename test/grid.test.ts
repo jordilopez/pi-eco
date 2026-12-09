@@ -44,6 +44,74 @@ test('fetchLiveGridIntensity returns null for regions without a live provider', 
   assert.equal(await fetchLiveGridIntensity('XX-UNKNOWN'), null);
 });
 
+test('fetchLiveGridIntensity parses UK actual intensity', async () => {
+  const previousFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = (async () => ({
+      ok: true,
+      json: async () => ({ data: [{ intensity: { actual: 123 } }] }),
+    })) as unknown as typeof fetch;
+    const result = await fetchLiveGridIntensity('GB');
+    assert.equal(result?.gramsPerKwh, 123);
+    assert.equal(result?.live, true);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test('fetchLiveGridIntensity falls back to UK forecast', async () => {
+  const previousFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = (async () => ({
+      ok: true,
+      json: async () => ({ data: [{ intensity: { forecast: 234 } }] }),
+    })) as unknown as typeof fetch;
+    const result = await fetchLiveGridIntensity('GB');
+    assert.equal(result?.gramsPerKwh, 234);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test('fetchLiveGridIntensity returns null for malformed UK data', async () => {
+  const previousFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = (async () => ({
+      ok: true,
+      json: async () => ({ data: [{ intensity: { actual: 'not-a-number' } }] }),
+    })) as unknown as typeof fetch;
+    assert.equal(await fetchLiveGridIntensity('GB'), null);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test('fetchLiveGridIntensity aggregates the latest EIA fuel mix', async () => {
+  const previousFetch = globalThis.fetch;
+  const previousKey = process.env.EIA_API_KEY;
+  try {
+    process.env.EIA_API_KEY = 'test-key';
+    globalThis.fetch = (async () => ({
+      ok: true,
+      json: async () => ({
+        response: {
+          data: [
+            { period: '2026-01-01T01', fueltypeid: 'NG', value: '10' },
+            { period: '2026-01-01T01', fueltypeid: 'WND', value: '10' },
+            { period: '2026-01-01T00', fueltypeid: 'COW', value: '100' },
+          ],
+        },
+      }),
+    })) as unknown as typeof fetch;
+    const result = await fetchLiveGridIntensity('US-CAL-CISO');
+    assert.equal(result?.gramsPerKwh, Math.round((10 * 430 + 10 * 11) / 20));
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousKey === undefined) delete process.env.EIA_API_KEY;
+    else process.env.EIA_API_KEY = previousKey;
+  }
+});
+
 test('fetchLiveGridIntensity returns null for US zones when EIA_API_KEY is absent', async () => {
   const previous = process.env.EIA_API_KEY;
   try {

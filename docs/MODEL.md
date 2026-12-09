@@ -578,7 +578,7 @@ stays in a readable range at any magnitude.
 | Absolute, curated open-weight model, explicit region | **±2–5× on each side** | armed-energy band plus grid annual-vs-hourly; the central is plausibly ±30 %, but the printed range covers the wider systematic envelope |
 | Absolute, closed model (`estimated`) | **±3–10× on each side** | parameter-count guess added to the energy band |
 | Absolute, multi-region provider, no region set | **unknowable from the client** | 100–650 gCO2e/kWh band |
-| Water, any case | **±3–10× on each side** | WUE guess + grid-water band + inherited energy asymmetry |
+| Water, any case | **conditional on central energy; roughly ±3–10×** | WUE guess + grid-water band; energy uncertainty is not reapplied |
 
 **Use it for:** comparing models on the same prompt; comparing regions;
 building intuition about scale; spotting that a long cached session is cheaper

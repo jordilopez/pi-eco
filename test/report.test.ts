@@ -38,6 +38,19 @@ test('session estimate totals per-model results', () => {
   assert.ok(report.lowGramsCO2e <= report.gramsCO2e);
 });
 
+test('session report exposes the effective default PUE', () => {
+  const report = estimateSession(entries, staticGridIntensity('FR'));
+  assert.equal(report.pue, 1.2);
+  assert.equal(
+    estimateSession(entries, staticGridIntensity('FR'), { pue: 1.4 }).pue,
+    1.4,
+  );
+  assert.equal(
+    estimateSession(entries, staticGridIntensity('FR'), { pue: 0 }).pue,
+    1.2,
+  );
+});
+
 test('models are sorted by descending footprint', () => {
   const report = estimateSession(entries, staticGridIntensity('FR'));
   assert.ok(
