@@ -25,6 +25,17 @@ test('estimateCarbon returns a positive estimate with an ordered range', () => {
   assert.ok(result.facilityKwh > result.computeKwh, 'PUE increases energy');
 });
 
+test('preserves an explicit zero lower grid bound', () => {
+  const result = estimateCarbon({
+    model: '70b',
+    outputTokens: 1000,
+    gridIntensity: 400,
+    gridLow: 0,
+    gridHigh: 500,
+  });
+  assert.equal(result.lowGramsCO2e, 0);
+});
+
 test('decode is less efficient per token than prefill', () => {
   const result = estimateCarbon({
     model: '70b',

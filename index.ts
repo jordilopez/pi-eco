@@ -78,6 +78,8 @@ const estimateOutputSchema = Type.Object({
   waterLiters: Type.Number(),
   lowWaterLiters: Type.Number(),
   highWaterLiters: Type.Number(),
+  waterWue: Type.Number(),
+  gridWaterIntensity: Type.Number(),
 });
 
 function toStructured(result: EstimateResult) {
@@ -415,7 +417,9 @@ export default function (pi: ExtensionAPI) {
         if (ctx.hasUI) {
           ctx.ui.setStatus(STATUS_KEY, footprintFooter(ctx.ui.theme, 0, 0));
         }
-        ctx.ui.notify('pi-eco: session counter reset.', 'info');
+        if (ctx.hasUI) {
+          ctx.ui.notify('pi-eco: session counter reset.', 'info');
+        }
         return;
       }
 
@@ -433,7 +437,9 @@ export default function (pi: ExtensionAPI) {
       const resolution = resolutionFor(ctx, explicitRegion);
       const grid = await liveGridFor(resolution);
       const report = estimateSession(sessionEntries(ctx), grid, { pue });
-      ctx.ui.notify(formatSessionReport(report), 'info');
+      if (ctx.hasUI) {
+        ctx.ui.notify(formatSessionReport(report), 'info');
+      }
     },
   });
 

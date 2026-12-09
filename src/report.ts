@@ -4,6 +4,7 @@
  */
 
 import {
+  DEFAULT_PUE,
   estimateCarbon,
   formatEnergy,
   formatMass,
@@ -62,6 +63,8 @@ export function estimateSession(
   opts: SessionEstimateOptions = {},
 ): SessionEstimate {
   const usage = collectSessionUsage(entries);
+  const effectivePue =
+    typeof opts.pue === 'number' && opts.pue > 0 ? opts.pue : DEFAULT_PUE;
   const perModel: ModelSessionEstimate[] = [];
 
   for (const [model, tokens] of Object.entries(usage.perModel)) {
@@ -71,7 +74,7 @@ export function estimateSession(
       outputTokens: tokens.output,
       cacheReadTokens: tokens.cacheRead,
       cacheWriteTokens: tokens.cacheWrite,
-      pue: opts.pue,
+      pue: effectivePue,
       gridIntensity: grid.gramsPerKwh,
       gridLow: grid.lowGramsPerKwh,
       gridHigh: grid.highGramsPerKwh,
@@ -116,7 +119,7 @@ export function estimateSession(
     ),
     totals: usage.totals,
     grid,
-    pue: opts.pue ?? 0,
+    pue: effectivePue,
     requests: usage.totals.requests,
   };
 }

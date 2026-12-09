@@ -209,9 +209,11 @@ export function estimateCarbon(input: EstimateInput): EstimateResult {
     typeof input.pue === 'number' && input.pue > 0 ? input.pue : DEFAULT_PUE;
   const facilityKwh = computeKwh * pue;
 
-  const gridIntensity = nonNegative(input.gridIntensity) || 0;
-  const gridLow = nonNegative(input.gridLow) || gridIntensity;
-  const gridHigh = nonNegative(input.gridHigh) || gridIntensity;
+  const gridIntensity = nonNegative(input.gridIntensity);
+  const gridLow =
+    input.gridLow === undefined ? gridIntensity : nonNegative(input.gridLow);
+  const gridHigh =
+    input.gridHigh === undefined ? gridIntensity : nonNegative(input.gridHigh);
 
   const gramsCO2e = facilityKwh * gridIntensity;
 
@@ -250,7 +252,7 @@ export function estimateCarbon(input: EstimateInput): EstimateResult {
   const resolvedWaterGrid =
     typeof input.gridWaterIntensity === 'number' &&
     Number.isFinite(input.gridWaterIntensity) &&
-    input.gridWaterIntensity > 0
+    input.gridWaterIntensity >= 0
       ? {
           litersPerKwh: input.gridWaterIntensity,
           lowLitersPerKwh:

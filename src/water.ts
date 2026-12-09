@@ -105,16 +105,23 @@ export const WUE_HIGH_L_PER_KWH = 2.0;
  */
 export function estimateWater(input: WaterInput): WaterResult {
   const facilityKwh = nonNegative(input.facilityKwh);
-  const wue = nonNegative(input.wue) || WUE_DEFAULT_L_PER_KWH;
-  const wueLow = nonNegative(input.wueLow) || WUE_LOW_L_PER_KWH;
-  const wueHigh = nonNegative(input.wueHigh) || WUE_HIGH_L_PER_KWH;
+  const wue =
+    input.wue === undefined ? WUE_DEFAULT_L_PER_KWH : nonNegative(input.wue);
+  const wueLow =
+    input.wueLow === undefined ? WUE_LOW_L_PER_KWH : nonNegative(input.wueLow);
+  const wueHigh =
+    input.wueHigh === undefined
+      ? WUE_HIGH_L_PER_KWH
+      : nonNegative(input.wueHigh);
   const gridWaterIntensity = nonNegative(input.gridWaterIntensity);
   const gridWaterLow =
-    nonNegative(input.gridWaterLow) ||
-    gridWaterIntensity * GRID_WATER_LOW_FACTOR;
+    input.gridWaterLow === undefined
+      ? gridWaterIntensity * GRID_WATER_LOW_FACTOR
+      : nonNegative(input.gridWaterLow);
   const gridWaterHigh =
-    nonNegative(input.gridWaterHigh) ||
-    gridWaterIntensity * GRID_WATER_HIGH_FACTOR;
+    input.gridWaterHigh === undefined
+      ? gridWaterIntensity * GRID_WATER_HIGH_FACTOR
+      : nonNegative(input.gridWaterHigh);
   const region = input.region ?? 'unknown';
   const gridWaterSource = input.gridWaterSource ?? 'unspecified';
 
